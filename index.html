@@ -320,11 +320,6 @@
             0
           </span>
         </button>
-
-        <button id="tabBtnExecutiveReport" onclick="switchAppTab('executive-report')" class="hidden flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-transparent bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white">
-          <i class="fa-solid fa-file-invoice-dollar text-amber-400 text-base"></i>
-          <span class="truncate">EXECUTIVE REPORT</span>
-        </button>
       </div>
 
     </div>
@@ -551,158 +546,148 @@
   </div>
 
   <!-- ============================================================== -->
-  <!-- VIEW 3: EXECUTIVE REPORT GENERATOR (SUPERADMIN ONLY • A4 PDF)  -->
+  <!-- VIEW 2: REGISTER OLD CORE (CORE EXCHANGE & SITE SPB)           -->
   <!-- ============================================================== -->
-  <div id="viewExecutiveReport" class="flex-1 flex flex-col hidden">
-    <main class="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-6 flex flex-col gap-5">
-
-      <!-- Panel Kontrol Executive PDF Report Generator -->
-      <div class="bg-[#FFFDF5] border-4 border-[#D4AF37] rounded-3xl shadow-card-physic p-4 sm:p-7 space-y-5">
-        
-        <!-- Header Panel & Tombol Utama -->
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b-2 border-amber-200 pb-4">
-          <div>
-            <div class="flex items-center gap-2 flex-wrap">
-              <h2 class="text-lg sm:text-2xl font-black text-slate-950 tracking-tight">
-                Executive PDF Report Generator (A4 Landscape)
-              </h2>
-              <span class="px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-400 text-amber-950 font-mono font-black text-[10px] uppercase">
-                <i class="fa-solid fa-user-shield mr-1 text-amber-700"></i>SUPERADMIN EXCLUSIVE
-              </span>
-            </div>
-            <p class="text-xs sm:text-sm text-slate-600 font-medium mt-1">
-              Select <strong>Weekly Operational Report (Tactical)</strong> or <strong>Monthly Management Valuation Report (Comprehensive)</strong> — IDR Valuation &amp; SKHQ Old Core Audit.
-            </p>
-          </div>
-
-          <div class="flex items-center gap-2.5 flex-wrap shrink-0">
-            <button type="button" id="btnGenerateGeminiAi" onclick="generateExecutiveAiWithGemini()" class="px-4 py-3 bg-blue-700 hover:bg-blue-600 active:bg-blue-800 text-white font-black text-xs sm:text-sm rounded-2xl shadow-tactile-blue transition-all flex items-center gap-2">
-              <i class="fa-solid fa-wand-magic-sparkles"></i>
-              <span>Generate AI Analysis (Gemini)</span>
-            </button>
-
-            <button type="button" onclick="printExecutiveReportA4Landscape()" class="px-4 py-3 bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white font-black text-xs sm:text-sm rounded-2xl shadow-tactile transition-all flex items-center gap-2">
-              <i class="fa-solid fa-file-pdf"></i>
-              <span>Download PDF Report (A4 Landscape)</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Pilihan Mode Laporan (1. Weekly Tactical vs 2. Monthly Comprehensive) -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-          <div id="execModeCardWeekly" onclick="setExecutiveReportMode('WEEKLY')" class="text-left p-4 rounded-2xl border-2 border-slate-200 bg-white hover:border-slate-300 transition-all cursor-pointer">
-            <div class="flex items-center justify-between gap-2 mb-1">
-              <span class="font-black text-xs sm:text-sm text-slate-950 uppercase">1. WEEKLY OPERATIONAL REPORT (TACTICAL)</span>
-              <span id="execModeBadgeWeekly" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 uppercase">Tactical Focus</span>
-            </div>
-            <p class="text-xs text-slate-600 leading-relaxed">
-              7-day tactical review: Executive Valuation KPIs, 5-Category Stock Balance, High-Value Movement, Dispatched Old Core (SENT), and Daily Ledger.
-            </p>
-          </div>
-
-          <div id="execModeCardMonthly" onclick="setExecutiveReportMode('MONTHLY')" class="text-left p-4 rounded-2xl border-2 border-amber-400 bg-amber-50/70 shadow-sm transition-all cursor-pointer">
-            <div class="flex items-center justify-between gap-2 mb-1">
-              <span class="font-black text-xs sm:text-sm text-slate-950 uppercase">2. MONTHLY MANAGEMENT DETAIL REPORT (COMPREHENSIVE)</span>
-              <span id="execModeBadgeMonthly" class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-slate-950 uppercase">Active • Full Audit</span>
-            </div>
-            <p class="text-xs text-slate-600 leading-relaxed">
-              Structured Management Paper (Chapters I–V): Gemini AI Summary, Summary Stock Balance Total WH (5 Groups), Item Valuation Detail, and Dispatched Old Core.
-            </p>
-          </div>
-        </div>
-
-        <!-- Filter Periode, Kategori & Tombol Preset Cepat -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end bg-white p-4 rounded-2xl border-2 border-amber-200">
-          <div class="lg:col-span-2">
-            <label class="block text-[11px] font-black text-slate-700 uppercase mb-1">Quick Month</label>
-            <input type="month" id="execQuickMonth" onchange="handleExecQuickMonthChange(this.value)" class="w-full bg-slate-50 border-2 border-slate-300 focus:border-amber-500 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-slate-900">
-          </div>
-
-          <div class="lg:col-span-2">
-            <label class="block text-[11px] font-black text-slate-700 uppercase mb-1">From Date</label>
-            <input type="date" id="execFromDate" class="w-full bg-slate-50 border-2 border-slate-300 focus:border-amber-500 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-slate-900">
-          </div>
-
-          <div class="lg:col-span-2">
-            <label class="block text-[11px] font-black text-slate-700 uppercase mb-1">To Date</label>
-            <input type="date" id="execToDate" class="w-full bg-slate-50 border-2 border-slate-300 focus:border-amber-500 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-slate-900">
-          </div>
-
-          <div class="lg:col-span-2">
-            <label class="block text-[11px] font-black text-slate-700 uppercase mb-1">Category Group</label>
-            <select id="execCategoryFilter" onchange="if(lastExecutiveComputedData) loadExecutiveReportData();" class="w-full bg-slate-50 border-2 border-slate-300 focus:border-amber-500 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-slate-900">
-              <option value="ALL">All 5 Groups</option>
-              <option value="SPARE PART">SPARE PART</option>
-              <option value="LOG">LOG</option>
-              <option value="TYRE">TYRE</option>
-              <option value="HOSE & FITTING">HOSE &amp; FITTING</option>
-              <option value="OTHERS">OTHERS</option>
-            </select>
-          </div>
-
-          <div class="lg:col-span-4 flex flex-wrap items-center gap-1.5">
-            <button type="button" onclick="loadExecutiveReportData()" class="px-3.5 py-2.5 bg-amber-400 hover:bg-amber-300 active:bg-amber-500 text-slate-950 font-black text-xs rounded-xl shadow-tactile-amber transition-all flex items-center gap-1.5">
-              <i class="fa-solid fa-arrows-rotate"></i>
-              <span>Load Report Data</span>
-            </button>
-            <button type="button" onclick="applyExecDatePreset('LAST_7')" class="px-2.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl border border-slate-300 transition-colors">
-              Last 7 Days
-            </button>
-            <button type="button" onclick="applyExecDatePreset('MTD')" class="px-2.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl border border-slate-300 transition-colors">
-              MTD
-            </button>
-            <button type="button" onclick="applyExecDatePreset('LAST_MONTH')" class="px-2.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl border border-slate-300 transition-colors">
-              Full Last Month
-            </button>
-          </div>
-        </div>
-
-        <!-- Opsi Lampiran & Pengesahan -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-          <div class="flex flex-wrap items-center gap-4">
-            <label class="inline-flex items-center gap-2 font-bold text-slate-800 cursor-pointer select-none">
-              <input type="checkbox" id="execIncludeDailyLedger" checked onchange="if(lastExecutiveComputedData) renderExecutiveReportPreview(lastExecutiveComputedData);" class="w-4 h-4 text-amber-600 rounded border-slate-400">
-              <span>Include Daily Transaction Ledger (Bab V Lampiran)</span>
-            </label>
-
-            <label class="inline-flex items-center gap-2 font-bold text-slate-800 cursor-pointer select-none">
-              <input type="checkbox" id="execIncludeManualSignature" onchange="if(lastExecutiveComputedData) renderExecutiveReportPreview(lastExecutiveComputedData);" class="w-4 h-4 text-amber-600 rounded border-slate-400">
-              <span>Include Manual Signature Block (For Physical Print)</span>
-            </label>
-          </div>
-
-          <span class="text-[11px] font-semibold text-slate-500">
-            Default: Electronic Verification Stamp (No Wet Signature Required)
-          </span>
-        </div>
-
-        <!-- Catatan Khusus Lapangan -->
+  <div id="viewOldCore" class="flex-1 flex flex-col hidden">
+    
+    <!-- Sub Header Old Core & Action Buttons -->
+    <div class="max-w-6xl w-full mx-auto p-3 sm:p-6 pb-0 no-print">
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-800 border-2 border-slate-700 rounded-3xl p-4 shadow-sm">
         <div>
-          <label class="block text-[11px] font-black text-slate-700 uppercase mb-1">
-            Special Field / Logistics Notes (Optional — Included in Chapter IV of PDF)
-          </label>
-          <textarea id="execSpecialNotesInput" rows="2" oninput="if(lastExecutiveComputedData) renderExecutiveReportPreview(lastExecutiveComputedData);" placeholder="e.g., Fokus pengendalian stok komponen undercarriage PC2000 atau jadwal kedatangan oli drum berikutnya..." class="w-full bg-white border-2 border-slate-300 focus:border-amber-500 rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-medium text-slate-900"></textarea>
+          <h2 class="text-base sm:text-lg font-black text-white flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full bg-orange-500"></span>
+            <span>Old Core Return Management (Site &rarr; SKHQ)</span>
+          </h2>
+          <p class="text-xs text-slate-300 font-medium mt-0.5">
+            Match returned cores with SKHQ SPB receipts & dispatch Site SPB return shipments.
+          </p>
         </div>
 
-        <!-- Status Bar & Engine Indicator -->
-        <div class="pt-3 border-t border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-          <div id="execReportStatusText" class="font-semibold text-slate-700">
-            Select period and click "Load Report Data" to preview executive paper.
+        <div class="flex items-center gap-2 flex-wrap">
+          <!-- Tombol Catat Old Core Masuk dari Mekanik -->
+          <button onclick="openInputOldCoreModal()" class="flex-1 sm:flex-none px-4 py-3 bg-orange-600 hover:bg-orange-500 active:bg-orange-700 text-white rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-tactile transition-all">
+            <i class="fa-solid fa-plus-circle text-base"></i>
+            <span>+ RECEIVE OLD CORE</span>
+          </button>
+
+          <!-- Tombol Buat SPB Site Pengiriman ke SKHQ -->
+          <button onclick="openSendToSkhqModal()" class="flex-1 sm:flex-none px-4 py-3 bg-blue-700 hover:bg-blue-600 active:bg-blue-800 text-white rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-tactile-blue transition-all">
+            <i class="fa-solid fa-truck-ramp-box text-base"></i>
+            <span>DISPATCH TO SKHQ</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- KONTEN OLD CORE -->
+    <main class="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-6 flex flex-col gap-4">
+
+      <!-- KARTU INDIKATOR STATUS OLD CORE -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 no-print">
+        <div class="bg-white border-2 border-orange-300 rounded-3xl p-4 shadow-sm flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-orange-800 uppercase tracking-wider">ON-SITE PALLET (PENDING)</div>
+            <div id="summaryCorePending" class="text-3xl font-mono font-black text-slate-900 mt-1">0 Unit</div>
+            <div class="text-xs text-slate-500 font-semibold">Stored at site warehouse, pending return SPB</div>
           </div>
-          <span id="execAiEngineBadge" class="px-3 py-1 rounded-xl bg-slate-900 text-amber-300 font-mono font-bold text-[11px] self-start sm:self-auto">
-            Analysis Engine: Smart Rule Engine
-          </span>
+          <div class="h-12 w-12 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center text-2xl font-bold">
+            <i class="fa-solid fa-warehouse"></i>
+          </div>
         </div>
 
+        <div class="bg-white border-2 border-blue-200 rounded-3xl p-4 shadow-sm flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-blue-800 uppercase tracking-wider">DISPATCHED TO SKHQ</div>
+            <div id="summaryCoreSent" class="text-3xl font-mono font-black text-slate-900 mt-1">0 Unit</div>
+            <div class="text-xs text-slate-500 font-semibold">Dispatched with official Site SPB</div>
+          </div>
+          <div class="h-12 w-12 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center text-2xl font-bold">
+            <i class="fa-solid fa-truck-fast"></i>
+          </div>
+        </div>
+
+        <div class="bg-white border-2 border-rose-300 rounded-3xl p-4 shadow-sm flex items-center justify-between cursor-pointer hover:bg-rose-50/50 transition-all" onclick="toggleSkhqOutstandingModal()">
+          <div>
+            <div class="text-xs font-bold text-rose-800 uppercase tracking-wider">OUTSTANDING SKHQ CORES</div>
+            <div id="summaryCoreDue" class="text-3xl font-mono font-black text-rose-600 mt-1">0 Item</div>
+            <div class="text-xs text-rose-800 font-bold underline">View awaiting cores list &rarr;</div>
+          </div>
+          <div class="h-12 w-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-2xl font-bold">
+            <i class="fa-solid fa-file-invoice"></i>
+          </div>
+        </div>
       </div>
 
-      <!-- Area Pratinjau Dokumen Laporan Eksekutif A4 Landscape -->
-      <div id="execPaperPreviewContainer" class="w-full">
-        <div class="bg-white/95 border-2 border-dashed border-slate-400 rounded-3xl p-10 text-center text-slate-500">
-          <i class="fa-solid fa-file-invoice-dollar text-4xl text-amber-500 mb-2"></i>
-          <p class="font-bold text-sm text-slate-700">Executive Valuation &amp; Management Paper Preview</p>
-          <p class="text-xs mt-1">Pilih periode tanggal di atas lalu klik <strong>Load Report Data</strong> untuk memuat valuasi 5 kelompok kategori &amp; Old Core terkirim.</p>
+      <!-- KARTU FISIK REGISTER OLD CORE -->
+      <div class="stock-card-container bg-[#FFF8F0] border-4 border-[#E9C496] rounded-3xl shadow-card-physic overflow-hidden relative">
+        
+        <!-- Header Kartu Fisik Old Core: Filter & Tombol Export CSV Sejajar -->
+        <div class="p-4 sm:p-5 border-b-2 border-orange-300 bg-orange-200/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="h-11 w-11 rounded-2xl bg-orange-600 text-white flex items-center justify-center text-2xl shadow-sm">
+              <i class="fa-solid fa-tag"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 bg-orange-700 text-white font-mono font-bold text-xs rounded uppercase">
+                  OLD CORE TAG
+                </span>
+                <span class="text-xs font-bold text-orange-950">Site &rarr; SKHQ Core Exchange Matching</span>
+              </div>
+              <h3 class="text-lg sm:2xl font-mono font-black text-slate-900 mt-0.5">
+                REGISTER OLD CORE (LINK SKHQ SPB & SITE SPB)
+              </h3>
+            </div>
+          </div>
+
+          <!-- Filter Status Old Core & Tombol Export CSV Sejajar -->
+          <div class="flex items-center gap-2 w-full sm:w-auto">
+            <select id="filterOldCoreStatus" onchange="renderOldCoreTable()" class="flex-1 sm:flex-initial bg-white border-2 border-orange-400 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 shadow-sm focus:outline-none">
+              <option value="ALL">All Old Core Records</option>
+              <option value="PENDING" selected>Pending Dispatch (On Pallet)</option>
+              <option value="SENT">Dispatched (Site SPB Issued)</option>
+            </select>
+
+            <!-- Tombol Export CSV Sejajar -->
+            <button type="button" onclick="openExportOldCoreModal()" class="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-600 active:bg-emerald-800 text-white font-black text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition-all shrink-0" title="Export CSV Data (No Photos)">
+              <i class="fa-solid fa-file-csv text-base"></i>
+              <span>Export CSV</span>
+            </button>
+          </div>
         </div>
+
+        <!-- Tampilan Kartu Khusus HP & Tabel Desktop -->
+        <div id="oldCoreMobileCardList" class="sm:hidden space-y-3 p-3"></div>
+
+        <div class="hidden sm:block ledger-scroll overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[950px]">
+            <thead>
+              <tr class="bg-orange-200/80 border-b-2 border-orange-300 text-orange-950 text-xs sm:text-sm font-extrabold uppercase font-mono">
+                <th class="py-3 px-3 border-r border-orange-300 text-center w-12">No</th>
+                <th class="py-3 px-3 border-r border-orange-300 w-28 whitespace-nowrap">Receipt Date</th>
+                <th class="py-3 px-3 border-r border-orange-300 w-44">Part Number</th>
+                <th class="py-3 px-3 border-r border-orange-300">Description & Condition</th>
+                <th class="py-3 px-3 border-r border-orange-300 w-24 text-center">Unit ID</th>
+                <th class="py-3 px-3 border-r border-orange-300 w-36">Origin SKHQ SPB</th>
+                <th class="py-3 px-3 border-r border-orange-300 w-36">Pallet / Bin Loc</th>
+                <th class="py-3 px-3 text-center w-48">Site SPB / Action</th>
+              </tr>
+            </thead>
+            <tbody id="oldCoreTableBody" class="divide-y divide-orange-200 text-xs sm:text-sm font-medium"></tbody>
+          </table>
+        </div>
+
+        <!-- Footer Old Core Card -->
+        <div class="p-4 bg-orange-100/70 border-t-2 border-orange-300 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-orange-950 font-bold">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-circle-info text-orange-700 text-base"></i>
+            <span>All received physical cores are matched to SKHQ receipt SPB for reconciliation.</span>
+          </div>
+          <div>
+            <span>Workflow: <strong>Receive SKHQ SPB &rarr; Receive Old Core &rarr; Issue Site SPB Dispatch</strong></span>
+          </div>
+        </div>
+
       </div>
 
     </main>
@@ -712,10 +697,10 @@
       <div class="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3 text-center md:text-left">
         <div>
           <div class="text-slate-200 font-bold text-xs sm:text-sm">
-            Digital Stock Card System v3.0 &amp; Old Core Tracking (TNPN &amp; TTLP)
+            Digital Stock Card System v3.0 & Old Core Tracking (TNPN & TTLP)
           </div>
           <div class="text-xs text-slate-400 mt-0.5">
-            Designed &amp; Developed by: 
+            Designed & Developed by: 
             <a href="https://www.linkedin.com/in/adi-pranata-86449658/" target="_blank" rel="noopener noreferrer" class="text-amber-400 hover:text-amber-300 font-extrabold underline inline-flex items-center gap-1">
               <i class="fa-brands fa-linkedin text-xs"></i> Adi Pranata
             </a>
@@ -725,7 +710,7 @@
         </div>
 
         <div class="text-[11px] text-slate-400 max-w-md leading-relaxed border-t md:border-t-0 md:border-l border-slate-800 pt-2 md:pt-0 md:pl-4 text-center md:text-right">
-          <div>&copy; 2026 PT. KTC Coal Mining &amp; Energy. All Rights Reserved.</div>
+          <div>&copy; 2026 PT. KTC Coal Mining & Energy. All Rights Reserved.</div>
           <div class="mt-0.5 text-slate-400">
             Protected under <strong class="text-slate-300">Law of the Republic of Indonesia No. 28 of 2014 concerning Copyright</strong>. Unauthorized reproduction is prohibited.
           </div>
@@ -1508,6 +1493,6 @@
   <!-- ============================================================== -->
   <!-- LOAD SEPARATED APPLICATION LOGIC ENGINE (v3.0)                -->
   <!-- ============================================================== -->
-  <script src="app.js?v=3.2"></script>
+  <script src="app.js?v=3.1"></script>
 </body>
 </html>
