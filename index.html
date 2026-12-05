@@ -551,6 +551,180 @@
   </div>
 
   <!-- ============================================================== -->
+  <!-- VIEW 2: REGISTER OLD CORE (CORE EXCHANGE & SITE SPB)           -->
+  <!-- ============================================================== -->
+  <div id="viewOldCore" class="flex-1 flex flex-col hidden">
+    
+    <!-- Sub Header Old Core & Action Buttons -->
+    <div class="max-w-6xl w-full mx-auto p-3 sm:p-6 pb-0 no-print">
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-800 border-2 border-slate-700 rounded-3xl p-4 shadow-sm">
+        <div>
+          <h2 class="text-base sm:text-lg font-black text-white flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full bg-orange-500"></span>
+            <span>Old Core Return Management (Site &rarr; SKHQ)</span>
+          </h2>
+          <p class="text-xs text-slate-300 font-medium mt-0.5">
+            Match returned cores with SKHQ SPB receipts & dispatch Site SPB return shipments.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <!-- Tombol Catat Old Core Masuk dari Mekanik -->
+          <button onclick="openInputOldCoreModal()" class="flex-1 sm:flex-none px-4 py-3 bg-orange-600 hover:bg-orange-500 active:bg-orange-700 text-white rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-tactile transition-all">
+            <i class="fa-solid fa-plus-circle text-base"></i>
+            <span>+ RECEIVE OLD CORE</span>
+          </button>
+
+          <!-- Tombol Buat SPB Site Pengiriman ke SKHQ -->
+          <button onclick="openSendToSkhqModal()" class="flex-1 sm:flex-none px-4 py-3 bg-blue-700 hover:bg-blue-600 active:bg-blue-800 text-white rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-tactile-blue transition-all">
+            <i class="fa-solid fa-truck-ramp-box text-base"></i>
+            <span>DISPATCH TO SKHQ</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- KONTEN OLD CORE -->
+    <main class="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-6 flex flex-col gap-4">
+
+      <!-- KARTU INDIKATOR STATUS OLD CORE -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 no-print">
+        <div class="bg-white border-2 border-orange-300 rounded-3xl p-4 shadow-sm flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-orange-800 uppercase tracking-wider">ON-SITE PALLET (PENDING)</div>
+            <div id="summaryCorePending" class="text-3xl font-mono font-black text-slate-900 mt-1">0 Unit</div>
+            <div class="text-xs text-slate-500 font-semibold">Stored at site warehouse, pending return SPB</div>
+          </div>
+          <div class="h-12 w-12 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center text-2xl font-bold">
+            <i class="fa-solid fa-warehouse"></i>
+          </div>
+        </div>
+
+        <div class="bg-white border-2 border-blue-200 rounded-3xl p-4 shadow-sm flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold text-blue-800 uppercase tracking-wider">DISPATCHED TO SKHQ</div>
+            <div id="summaryCoreSent" class="text-3xl font-mono font-black text-slate-900 mt-1">0 Unit</div>
+            <div class="text-xs text-slate-500 font-semibold">Dispatched with official Site SPB</div>
+          </div>
+          <div class="h-12 w-12 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center text-2xl font-bold">
+            <i class="fa-solid fa-truck-fast"></i>
+          </div>
+        </div>
+
+        <div class="bg-white border-2 border-rose-300 rounded-3xl p-4 shadow-sm flex items-center justify-between cursor-pointer hover:bg-rose-50/50 transition-all" onclick="toggleSkhqOutstandingModal()">
+          <div>
+            <div class="text-xs font-bold text-rose-800 uppercase tracking-wider">OUTSTANDING SKHQ CORES</div>
+            <div id="summaryCoreDue" class="text-3xl font-mono font-black text-rose-600 mt-1">0 Item</div>
+            <div class="text-xs text-rose-800 font-bold underline">View awaiting cores list &rarr;</div>
+          </div>
+          <div class="h-12 w-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-2xl font-bold">
+            <i class="fa-solid fa-file-invoice"></i>
+          </div>
+        </div>
+      </div>
+
+      <!-- KARTU FISIK REGISTER OLD CORE -->
+      <div class="stock-card-container bg-[#FFF8F0] border-4 border-[#E9C496] rounded-3xl shadow-card-physic overflow-hidden relative">
+        
+        <!-- Header Kartu Fisik Old Core: Filter & Tombol Export CSV Sejajar -->
+        <div class="p-4 sm:p-5 border-b-2 border-orange-300 bg-orange-200/60 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="h-11 w-11 rounded-2xl bg-orange-600 text-white flex items-center justify-center text-2xl shadow-sm">
+              <i class="fa-solid fa-tag"></i>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 bg-orange-700 text-white font-mono font-bold text-xs rounded uppercase">
+                  OLD CORE TAG
+                </span>
+                <span class="text-xs font-bold text-orange-950">Site &rarr; SKHQ Core Exchange Matching</span>
+              </div>
+              <h3 class="text-lg sm:2xl font-mono font-black text-slate-900 mt-0.5">
+                REGISTER OLD CORE (LINK SKHQ SPB & SITE SPB)
+              </h3>
+            </div>
+          </div>
+
+          <!-- Filter Status Old Core & Tombol Export CSV Sejajar -->
+          <div class="flex items-center gap-2 w-full sm:w-auto">
+            <select id="filterOldCoreStatus" onchange="renderOldCoreTable()" class="flex-1 sm:flex-initial bg-white border-2 border-orange-400 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 shadow-sm focus:outline-none">
+              <option value="ALL">All Old Core Records</option>
+              <option value="PENDING" selected>Pending Dispatch (On Pallet)</option>
+              <option value="SENT">Dispatched (Site SPB Issued)</option>
+            </select>
+
+            <!-- Tombol Export CSV Sejajar -->
+            <button type="button" onclick="openExportOldCoreModal()" class="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-600 active:bg-emerald-800 text-white font-black text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition-all shrink-0" title="Export CSV Data (No Photos)">
+              <i class="fa-solid fa-file-csv text-base"></i>
+              <span>Export CSV</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tampilan Kartu Khusus HP & Tabel Desktop -->
+        <div id="oldCoreMobileCardList" class="sm:hidden space-y-3 p-3"></div>
+
+        <div class="hidden sm:block ledger-scroll overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[950px]">
+            <thead>
+              <tr class="bg-orange-200/80 border-b-2 border-orange-300 text-orange-950 text-xs sm:text-sm font-extrabold uppercase font-mono">
+                <th class="py-3 px-3 border-r border-orange-300 text-center w-12">No</th>
+                <th class="py-3 px-3 border-r border-orange-300 w-28 whitespace-nowrap">Receipt Date</th>
+                <th class="py-3 px-3 border-r border-orange-300 w-44">Part Number</th>
+                <th class="py-3 px-3 border-r border-orange-300">Description & Condition</th>
+                <th class="py-3 px-3 border-r border-orange-300 w-24 text-center">Unit ID</th>
+                <th class="py-3 px-3 border-r border-orange-300 w-36">Origin SKHQ SPB</th>
+                <th class="py-3 px-3 border-r border-orange-300 w-36">Pallet / Bin Loc</th>
+                <th class="py-3 px-3 text-center w-48">Site SPB / Action</th>
+              </tr>
+            </thead>
+            <tbody id="oldCoreTableBody" class="divide-y divide-orange-200 text-xs sm:text-sm font-medium"></tbody>
+          </table>
+        </div>
+
+        <!-- Footer Old Core Card -->
+        <div class="p-4 bg-orange-100/70 border-t-2 border-orange-300 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-orange-950 font-bold">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-circle-info text-orange-700 text-base"></i>
+            <span>All received physical cores are matched to SKHQ receipt SPB for reconciliation.</span>
+          </div>
+          <div>
+            <span>Workflow: <strong>Receive SKHQ SPB &rarr; Receive Old Core &rarr; Issue Site SPB Dispatch</strong></span>
+          </div>
+        </div>
+
+      </div>
+
+    </main>
+
+    <!-- FOOTER COPYRIGHT & DEVELOPER CREDITS -->
+    <footer class="mt-auto border-t border-slate-800 bg-slate-950 py-4 px-3 sm:px-6 text-slate-400 text-xs no-print">
+      <div class="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3 text-center md:text-left">
+        <div>
+          <div class="text-slate-200 font-bold text-xs sm:text-sm">
+            Digital Stock Card System v3.0 & Old Core Tracking (TNPN & TTLP)
+          </div>
+          <div class="text-xs text-slate-400 mt-0.5">
+            Designed & Developed by: 
+            <a href="https://www.linkedin.com/in/adi-pranata-86449658/" target="_blank" rel="noopener noreferrer" class="text-amber-400 hover:text-amber-300 font-extrabold underline inline-flex items-center gap-1">
+              <i class="fa-brands fa-linkedin text-xs"></i> Adi Pranata
+            </a>
+            <span class="text-slate-500 mx-1">•</span>
+            <span class="text-slate-400 font-mono">Plant Department</span>
+          </div>
+        </div>
+
+        <div class="text-[11px] text-slate-400 max-w-md leading-relaxed border-t md:border-t-0 md:border-l border-slate-800 pt-2 md:pt-0 md:pl-4 text-center md:text-right">
+          <div>&copy; 2026 PT. KTC Coal Mining & Energy. All Rights Reserved.</div>
+          <div class="mt-0.5 text-slate-400">
+            Protected under <strong class="text-slate-300">Law of the Republic of Indonesia No. 28 of 2014 concerning Copyright</strong>. Unauthorized reproduction is prohibited.
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ============================================================== -->
   <!-- VIEW 3: EXECUTIVE REPORT (SUPERADMIN ONLY • A4 LANDSCAPE PDF)  -->
   <!-- ============================================================== -->
   <div id="viewExecutiveReport" class="flex-1 flex flex-col hidden">
