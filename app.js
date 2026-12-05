@@ -142,8 +142,6 @@ function applyUserSession(user) {
   const isViewer = roleUpper === 'VIEWER' || roleUpper.includes('VIEWER');
   const isSuper = roleUpper.includes('SUPER') || siteUpper === 'ALL' || roleUpper.includes('PLANNER');
 
-  // Pengaturan Tampilan Role Badge di Header
-  const roleBadge = document.getElementById('headerRoleBadge');
   // Penerapan Isolasi Khusus Role VIEWER & Eksklusivitas SUPERADMIN untuk Executive Report
   const importBtn = document.getElementById('headerImportBtn');
   const tabSwitcher = document.getElementById('mainTabSwitcherContainer');
@@ -2726,9 +2724,9 @@ function isCompatibleCriticalUom(ruleUom, partUom) {
   if (r === p) return true;
 
   const uomAliases = {
-    'DRUM': ['DRUM', 'DRM', 'DRUMS'],
-    'PCS': ['PCS', 'PC', 'UNIT', 'UNITS', 'EA', 'SET', 'SETS'],
-    'PC': ['PCS', 'PC', 'UNIT', 'UNITS', 'EA', 'SET', 'SETS'],
+    'DRUM': ['DRUM', 'DRM'],
+    'PCS': ['PCS', 'PC', 'UNIT', 'EA', 'SET'],
+    'PC': ['PCS', 'PC', 'UNIT', 'EA', 'SET'],
     'TBG': ['TBG', 'TBNG', 'TABUNG', 'CYL', 'TUBE']
   };
 
@@ -2743,15 +2741,17 @@ function doesStockItemMatchCriticalRule(stockItem, rule) {
   if (!isCompatibleCriticalUom(rule.satuan, stockItem.uom)) {
     return false;
   }
-  // Pengecualian khusus kategori TYRE agar O-Ring / Flap / Repair satuan tidak terhitung sebagai ban utuh,
-  // namun tetap meloloskan paket ban utuh seperti "TYRE SET (INCLUDE TUBE & FLAP)"
-  if (kategori === 'TYRE') {
-    const combinedWithoutIncludes = combined
-      .replace(/\(\s*(INCLUDE|INCLUDED|INC|WITH|PLUS|\+)[^)]*\)/g, ' ')
-      .replace(/\b(INCLUDE|INCLUDED|INC)\s+(TUBE|FLAP|O-RING|ORING)[^,;]*/g, ' ');
-    const isCompleteTyreSet = /\b(TYRE\s*SET|TIRE\s*SET|BAN\s*LUAR)\b/.test(combinedWithoutIncludes);
 
-    if (!isCompleteTyreSet && /\b(O-RING|ORING|FLAP|PENTIL|VALVE CORE|REPAIR|PATCH|INNER TUBE|BAN DALAM)\b/.test(combinedWithoutIncludes)) {
+  const pn = String(stockItem.cleanPn || stockItem.partNumber || '').toUpperCase().trim();
+  const desc = String(stockItem.partDescription || '').toUpperCase().trim();
+  const combined = `${pn} ${desc}`;
+  const kategori = String(rule.kategori || '').toUpperCase().trim();
+
+  // Pengecualian khusus kategori TYRE agar O-Ring / Flap / Repair tunggal tidak terhitung sebagai ban utuh,
+  // namun tetap meloloskan ban utuh paket (contoh: "TYRE SET (INCLUDE TUBE & FLAP)")
+  if (kategori === 'TYRE') {
+    const isCompleteTyreSet = /\b(TYRE\s*SET|TIRE\s*SET|INCLUDE\s*TUBE|INC\.?\s*TUBE)\b/.test(combined);
+    if (!isCompleteTyreSet && /\b(O-RING|ORING|FLAP|PENTIL|VALVE CORE|REPAIR|PATCH|INNER TUBE|BAN DALAM)\b/.test(combined)) {
       return false;
     }
   }
@@ -2770,7 +2770,7 @@ function doesStockItemMatchCriticalRule(stockItem, rule) {
 
   if (keywords.length === 0) return false;
 
-  const combinedNoDash = combined.replace(/-/g, '');
+  const combinedNoDash = combined.replace(/[-/]/g, '');
 
   return keywords.some(rawKw => {
     // Mendukung sintaks kunci Exact Match dengan tanda kurung siku "[...]" (contoh: "[C2H2]") di CriticalParts
@@ -2789,19 +2789,17 @@ function doesStockItemMatchCriticalRule(stockItem, rule) {
       return /\bGAS\b/.test(desc) && gasDescRegex.test(combined);
     }
 
-    // Pola ukuran ban (mengandung -R, X, atau / seperti 12.00-R24, 12.00-24, 23.1X26, 265/65-R17)
-    // Huruf "R" dan tanda hubung dibuat opsional agar ban radial (-R24) & bias (-24) otomatis tergabung
-    if (/-?R\d|\/\d|\dX\d/.test(kw)) {
+    // Pola ukuran ban (mengandung -R, X, atau / seperti 12.00-R24, 12.00-24, 23.1X26, 12.00-20/18)
+    // Huruf "R" dan tanda hubung/garis miring dibuat opsional agar ban radial (-R20) & bias (-20/18PR) otomatis tergabung
+    if (/-?R\d|\/\d|\dX\d|-\d{2}/.test(kw)) {
       const flexiblePattern = escapedKw
-        .replace(/-/g, ' ')
-        .replace(/R(\d)/g, 'R?$1')
-        .replace(/(\d)X(\d)/g, '$1[XR]?$2')
-        .trim()
-        .replace(/\s+/g, '[-\\s]?');
+        .replace(/-?R(\d)/g, '[-\\s/]?R?[-\\s]?$1')
+        .replace(/(\d)X(\d)/g, '$1[-\\s]?[XR]?[-\\s]?$2')
+        .replace(/[-/]/g, '[-\\s/]?');
       const flexibleSizeRegex = new RegExp(`(^|[^0-9])${flexiblePattern}([^0-9]|$)`);
       if (flexibleSizeRegex.test(combined)) return true;
 
-      const kwNoDashNoR = kw.replace(/-/g, '').replace(/R(\d)/g, '$1');
+      const kwNoDashNoR = kw.replace(/[-/]/g, '').replace(/R(\d)/g, '$1');
       const combinedNoDashNoR = combinedNoDash.replace(/R(\d)/g, '$1');
       return combinedNoDashNoR.includes(kwNoDashNoR);
     }
