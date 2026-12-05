@@ -17,6 +17,12 @@ let currentSite = 'TNPN';
 let activeTab = 'new-part';
 let currentPartIndex = -1; // Standby / Empty by default upon initial load
 
+// EXECUTIVE REPORT STATE (SUPERADMIN ONLY)
+let partValuationMetaMap = {};
+let partValuationLoadedSite = null;
+let executiveReportMode = 'MONTHLY'; // 'WEEKLY' | 'MONTHLY'
+let lastExecutiveComputedData = null;
+
 // IN-MEMORY MASTER CACHE
 let masterStockData = [];
 let oldCoreRegisterData = [];
@@ -135,15 +141,18 @@ function applyUserSession(user) {
   // Deteksi wewenang role VIEWER & SUPERUSER (ADMIN disetarakan dengan STOREMAN: terkunci 1 site)
   const isViewer = roleUpper === 'VIEWER' || roleUpper.includes('VIEWER');
   const isSuper = roleUpper.includes('SUPER') || siteUpper === 'ALL' || roleUpper.includes('PLANNER');
+  const isStrictSuperadmin = roleUpper === 'SUPERADMIN' || roleUpper.includes('SUPERADMIN');
 
-  // Penerapan Isolasi Khusus Role VIEWER
+  // Penerapan Isolasi Khusus Role VIEWER & Eksklusivitas SUPERADMIN untuk Executive Report
   const importBtn = document.getElementById('headerImportBtn');
   const tabSwitcher = document.getElementById('mainTabSwitcherContainer');
+  const execTabBtn = document.getElementById('tabBtnExecutiveReport');
 
   if (isViewer) {
-    // Sembunyikan Tombol Import Odoo dan Bilah Tab Switcher
+    // Sembunyikan Tombol Import Odoo, Bilah Tab Switcher, dan Tab Executive Report
     if (importBtn) importBtn.classList.add('hidden');
     if (tabSwitcher) tabSwitcher.classList.add('hidden');
+    if (execTabBtn) execTabBtn.classList.add('hidden');
 
     // Kunci tampilan ke Active Stock Card murni
     switchAppTab('new-part');
@@ -151,6 +160,15 @@ function applyUserSession(user) {
     // Tampilkan untuk role operasional (Storeman, Supervisor, Admin)
     if (importBtn) importBtn.classList.remove('hidden');
     if (tabSwitcher) tabSwitcher.classList.remove('hidden');
+
+    // Tab Executive Report hanya muncul jika login sebagai SUPERADMIN
+    if (execTabBtn) {
+      if (isStrictSuperadmin) {
+        execTabBtn.classList.remove('hidden');
+      } else {
+        execTabBtn.classList.add('hidden');
+      }
+    }
   }
 
   // Pengaturan Akses Switcher Site (TNPN / TTLP)
@@ -185,8 +203,13 @@ function executeLogout() {
   // Reset Elemen Tampilan ke Kondisi Standar
   const importBtn = document.getElementById('headerImportBtn');
   const tabSwitcher = document.getElementById('mainTabSwitcherContainer');
+  const execTabBtn = document.getElementById('tabBtnExecutiveReport');
   if (importBtn) importBtn.classList.remove('hidden');
   if (tabSwitcher) tabSwitcher.classList.remove('hidden');
+  if (execTabBtn) execTabBtn.classList.add('hidden');
+  partValuationMetaMap = {};
+  partValuationLoadedSite = null;
+  lastExecutiveComputedData = null;
 
   const uInp = document.getElementById('loginUsername');
   const pInp = document.getElementById('loginPassword');
@@ -234,41 +257,69 @@ function switchSite(siteKey) {
   }
   currentSite = siteKey;
   currentPartIndex = -1;
+  partValuationMetaMap = {};
+  partValuationLoadedSite = null;
+  lastExecutiveComputedData = null;
   updateSiteVisuals();
   fetchSiteData(siteKey);
+  if (activeTab === 'executive-report') {
+    if (typeof initExecutiveReportDefaults === 'function') initExecutiveReportDefaults();
+    if (typeof loadExecutiveReportData === 'function') loadExecutiveReportData();
+  }
   showToast(`Switched to Site ${siteKey} Warehouse`, 'info');
 }
 
 function switchAppTab(tab) {
-  // Pengaman: Cegah role VIEWER beralih ke Old Core
+  // Pengaman: Cegah role VIEWER beralih ke Old Core atau Executive Report
   const roleUpper = String(currentUser?.role || '').toUpperCase().trim();
   const isViewer = roleUpper === 'VIEWER' || roleUpper.includes('VIEWER');
+  const isStrictSuperadmin = roleUpper === 'SUPERADMIN' || roleUpper.includes('SUPERADMIN');
 
   if (isViewer && tab !== 'new-part') {
     showToast('Access restricted for Viewer role.', 'warning');
     return;
   }
 
+  if (tab === 'executive-report' && !isStrictSuperadmin) {
+    showToast('Executive Report is restricted exclusively to SUPERADMIN.', 'warning');
+    return;
+  }
+
   activeTab = tab;
   const vNew = document.getElementById('viewNewPart');
   const vCore = document.getElementById('viewOldCore');
+  const vExec = document.getElementById('viewExecutiveReport');
   const bNew = document.getElementById('tabBtnNewPart');
   const bCore = document.getElementById('tabBtnOldCore');
+  const bExec = document.getElementById('tabBtnExecutiveReport');
 
   const inactiveTabClass = "flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-transparent bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white";
 
   if (tab === 'new-part') {
     if (vNew) vNew.classList.remove('hidden');
     if (vCore) vCore.classList.add('hidden');
+    if (vExec) vExec.classList.add('hidden');
     if (bNew) bNew.className = "flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-amber-300 bg-[#FFFDF2] text-slate-900 shadow";
     if (bCore) bCore.className = inactiveTabClass;
+    if (bExec) bExec.className = inactiveTabClass;
     if (typeof renderStockCard === 'function') renderStockCard();
   } else if (tab === 'old-core') {
     if (vNew) vNew.classList.add('hidden');
     if (vCore) vCore.classList.remove('hidden');
+    if (vExec) vExec.classList.add('hidden');
     if (bNew) bNew.className = inactiveTabClass;
     if (bCore) bCore.className = "flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-orange-400 bg-[#FFF8F0] text-orange-950 shadow";
+    if (bExec) bExec.className = inactiveTabClass;
     if (typeof renderOldCoreTable === 'function') renderOldCoreTable();
+  } else if (tab === 'executive-report') {
+    if (vNew) vNew.classList.add('hidden');
+    if (vCore) vCore.classList.add('hidden');
+    if (vExec) vExec.classList.remove('hidden');
+    if (bNew) bNew.className = inactiveTabClass;
+    if (bCore) bCore.className = inactiveTabClass;
+    if (bExec) bExec.className = "flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-amber-400 bg-slate-950 text-amber-300 shadow";
+    if (typeof initExecutiveReportDefaults === 'function') initExecutiveReportDefaults();
+    if (typeof loadExecutiveReportData === 'function') loadExecutiveReportData();
   }
 }
 
