@@ -1,0 +1,683 @@
+/**
+ * ============================================================================
+ * KTC STOCK CARD DIGITAL SYSTEM (v3.2 - Modular Architecture)
+ * MODULE 1: CORE ENGINE, AUTHENTICATION, SITE SWITCHER, & ODOO EXCEL IMPORT
+ * 
+ * Author: Adi Pranata (Plant & Logistics Supervisor)
+ * Copyright (c) 2026 PT. KTC Coal Mining & Energy. All Rights Reserved.
+ * ============================================================================
+ */
+
+// CENTRAL GOOGLE APPS SCRIPT WEB APP ENDPOINT
+const API_URL = "https://script.google.com/macros/s/AKfycbw2IlAM35SQctF8XU9NDbokz5W3Eac-XDrG6y1dPikD8291LEKiqWQJgZEmKT5ddYz9/exec";
+
+// GLOBAL APPLICATION STATE
+let currentUser = null;
+let currentSite = 'TNPN';
+let activeTab = 'new-part';
+let currentPartIndex = -1; // Standby / Empty by default upon initial load
+
+// IN-MEMORY MASTER CACHE
+let masterStockData = [];
+let oldCoreRegisterData = [];
+let masterEquipmentList = [];
+let skhqPendingList = [];
+let criticalPartsList = [];
+let backendSupportsCritical = false;
+
+// COMBOBOX NAVIGATION STATE
+let partComboboxIndex = -1;
+let filteredPartList = [];
+let skhqComboboxIndex = -1;
+let filteredSkhqList = [];
+let selectedSkhqValue = '';
+let currentMaxCoreQuota = null; // Quota tracker batas maksimum supply SKHQ
+
+// COMBOBOX UNIT ID (MASTEREQUIPMENT) STATE
+let unitComboboxIndex = -1;
+let filteredUnitList = [];
+
+// DISPATCH & MANIFEST STATE
+let selectedDispatchCoreIds = new Set();
+let currentViewingManifestSj = null;
+let currentPhotoBase64 = null;
+let cameraMediaStream = null;
+let currentCameraFacingMode = 'environment';
+
+// INITIALIZATION ON DOM READY
+window.addEventListener('DOMContentLoaded', () => {
+  checkStoredUserAuth();
+  setupKeyboardShortcuts();
+  setupEnterToNextFieldNavigation();
+  initFormDates();
+  setupOutsideClickListeners();
+});
+
+/**
+ * ============================================================================
+ * 1. USER AUTHENTICATION & DEVICE SESSION (AUTO-REMEMBER & ROLE PERMISSIONS)
+ * ============================================================================
+ */
+function checkStoredUserAuth() {
+  const stored = localStorage.getItem('ktc_authenticated_user');
+  if (stored) {
+    try {
+      currentUser = JSON.parse(stored);
+      applyUserSession(currentUser);
+      return;
+    } catch (e) {
+      localStorage.removeItem('ktc_authenticated_user');
+    }
+  }
+  const loginModal = document.getElementById('loginModal');
+  if (loginModal) loginModal.classList.remove('hidden');
+}
+
+async function handleLoginSubmit(e) {
+  e.preventDefault();
+  const uInp = document.getElementById('loginUsername');
+  const pInp = document.getElementById('loginPassword');
+  const btn = document.getElementById('btnLoginSubmit');
+  const errBox = document.getElementById('loginErrorMsg');
+
+  const username = uInp.value.trim();
+  const password = pInp.value.trim();
+
+  if (!username || !password) return;
+
+  btn.disabled = true;
+  btn.innerHTML = `<i class="fa-solid fa-spinner animate-spin"></i> <span>CHECKING DATABASE...</span>`;
+  if (errBox) errBox.classList.add('hidden');
+
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'LOGIN',
+        username: username,
+        password: password
+      })
+    });
+
+    const resJson = await res.json();
+    if (resJson.status === 'SUCCESS' && resJson.user) {
+      currentUser = resJson.user;
+      localStorage.setItem('ktc_authenticated_user', JSON.stringify(currentUser));
+      applyUserSession(currentUser);
+      showToast(`Welcome back, ${currentUser.name}!`, 'success');
+    } else {
+      throw new Error(resJson.message || 'Invalid Username or Password!');
+    }
+  } catch (err) {
+    if (errBox) {
+      errBox.textContent = err.message;
+      errBox.classList.remove('hidden');
+    }
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = `<i class="fa-solid fa-right-to-bracket text-lg"></i> <span>SIGN IN & REMEMBER DEVICE</span>`;
+  }
+}
+
+function applyUserSession(user) {
+  const loginModal = document.getElementById('loginModal');
+  if (loginModal) loginModal.classList.add('hidden');
+
+  const uNameElem = document.getElementById('headerUserName');
+  if (uNameElem) {
+    uNameElem.textContent = user.name || 'Adi Pranata';
+  }
+
+  const roleUpper = String(user.role || '').toUpperCase().trim();
+  const siteUpper = String(user.site || '').toUpperCase().trim();
+
+  // Deteksi wewenang role VIEWER & SUPERUSER (ADMIN disetarakan dengan STOREMAN: terkunci 1 site)
+  const isViewer = roleUpper === 'VIEWER' || roleUpper.includes('VIEWER');
+  const isSuper = roleUpper.includes('SUPER') || siteUpper === 'ALL' || roleUpper.includes('PLANNER');
+
+  // Penerapan Isolasi Khusus Role VIEWER
+  const importBtn = document.getElementById('headerImportBtn');
+  const tabSwitcher = document.getElementById('mainTabSwitcherContainer');
+
+  if (isViewer) {
+    // Sembunyikan Tombol Import Odoo dan Bilah Tab Switcher
+    if (importBtn) importBtn.classList.add('hidden');
+    if (tabSwitcher) tabSwitcher.classList.add('hidden');
+
+    // Kunci tampilan ke Active Stock Card murni
+    switchAppTab('new-part');
+  } else {
+    // Tampilkan untuk role operasional (Storeman, Supervisor, Admin)
+    if (importBtn) importBtn.classList.remove('hidden');
+    if (tabSwitcher) tabSwitcher.classList.remove('hidden');
+  }
+
+  // Pengaturan Akses Switcher Site (TNPN / TTLP)
+  const switcher = document.getElementById('supervisorSiteSwitcher');
+  if (isSuper) {
+    if (switcher) switcher.classList.remove('hidden');
+    currentSite = (siteUpper === 'ALL' || !siteUpper) ? 'TNPN' : siteUpper;
+  } else {
+    if (switcher) switcher.classList.add('hidden');
+    currentSite = siteUpper || 'TNPN';
+  }
+
+  updateSiteVisuals();
+  fetchSiteData(currentSite);
+}
+
+function handleLogout() {
+  const modal = document.getElementById('logoutConfirmModal');
+  if (modal) modal.classList.remove('hidden');
+}
+
+function closeLogoutModal() {
+  const modal = document.getElementById('logoutConfirmModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function executeLogout() {
+  localStorage.removeItem('ktc_authenticated_user');
+  currentUser = null;
+  closeLogoutModal();
+
+  // Reset Elemen Tampilan ke Kondisi Standar
+  const importBtn = document.getElementById('headerImportBtn');
+  const tabSwitcher = document.getElementById('mainTabSwitcherContainer');
+  if (importBtn) importBtn.classList.remove('hidden');
+  if (tabSwitcher) tabSwitcher.classList.remove('hidden');
+
+  const uInp = document.getElementById('loginUsername');
+  const pInp = document.getElementById('loginPassword');
+  if (uInp) uInp.value = '';
+  if (pInp) pInp.value = '';
+
+  const loginModal = document.getElementById('loginModal');
+  if (loginModal) loginModal.classList.remove('hidden');
+
+  showToast('You have signed out.', 'info');
+}
+
+function updateSiteVisuals() {
+  const headerIndicator = document.getElementById('headerSiteIndicator');
+  const cardBadge = document.getElementById('cardSiteBadge');
+  const crossSiteName = document.getElementById('crossSiteName');
+  const manifestSub = document.getElementById('manifestSiteSubtitle');
+
+  if (headerIndicator) headerIndicator.textContent = `SITE ${currentSite}`;
+  if (cardBadge) cardBadge.textContent = `SITE ${currentSite}`;
+  if (crossSiteName) crossSiteName.textContent = currentSite === 'TNPN' ? 'Site TTLP' : 'Site TNPN';
+  if (manifestSub) manifestSub.textContent = `Plant & Warehouse Department - Logistics Site ${currentSite}`;
+
+  const btnTNPN = document.getElementById('siteBtnTNPN');
+  const btnTTLP = document.getElementById('siteBtnTTLP');
+  if (btnTNPN && btnTTLP) {
+    if (currentSite === 'TNPN') {
+      btnTNPN.className = "px-3 py-1.5 rounded-lg text-xs font-black transition-all bg-amber-400 text-amber-950 shadow-sm flex items-center gap-1";
+      btnTTLP.className = "px-3 py-1.5 rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white flex items-center gap-1";
+    } else {
+      btnTNPN.className = "px-3 py-1.5 rounded-lg text-xs font-bold transition-all text-slate-400 hover:text-white flex items-center gap-1";
+      btnTTLP.className = "px-3 py-1.5 rounded-lg text-xs font-black transition-all bg-amber-400 text-amber-950 shadow-sm flex items-center gap-1";
+    }
+  }
+}
+
+function switchSite(siteKey) {
+  const roleUpper = String(currentUser?.role || '').toUpperCase();
+  const siteUpper = String(currentUser?.site || '').toUpperCase();
+  const isSuper = roleUpper.includes('SUPER') || siteUpper === 'ALL' || roleUpper.includes('PLANNER');
+
+  if (!isSuper && siteUpper !== siteKey) {
+    showToast('Access restricted to your assigned site.', 'warning');
+    return;
+  }
+  currentSite = siteKey;
+  currentPartIndex = -1;
+  updateSiteVisuals();
+  fetchSiteData(siteKey);
+  showToast(`Switched to Site ${siteKey} Warehouse`, 'info');
+}
+
+function switchAppTab(tab) {
+  // Pengaman: Cegah role VIEWER beralih ke Old Core
+  const roleUpper = String(currentUser?.role || '').toUpperCase().trim();
+  const isViewer = roleUpper === 'VIEWER' || roleUpper.includes('VIEWER');
+
+  if (isViewer && tab !== 'new-part') {
+    showToast('Access restricted for Viewer role.', 'warning');
+    return;
+  }
+
+  activeTab = tab;
+  const vNew = document.getElementById('viewNewPart');
+  const vCore = document.getElementById('viewOldCore');
+  const bNew = document.getElementById('tabBtnNewPart');
+  const bCore = document.getElementById('tabBtnOldCore');
+
+  const inactiveTabClass = "flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-transparent bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white";
+
+  if (tab === 'new-part') {
+    if (vNew) vNew.classList.remove('hidden');
+    if (vCore) vCore.classList.add('hidden');
+    if (bNew) bNew.className = "flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-amber-300 bg-[#FFFDF2] text-slate-900 shadow";
+    if (bCore) bCore.className = inactiveTabClass;
+    if (typeof renderStockCard === 'function') renderStockCard();
+  } else if (tab === 'old-core') {
+    if (vNew) vNew.classList.add('hidden');
+    if (vCore) vCore.classList.remove('hidden');
+    if (bNew) bNew.className = inactiveTabClass;
+    if (bCore) bCore.className = "flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-orange-400 bg-[#FFF8F0] text-orange-950 shadow";
+    if (typeof renderOldCoreTable === 'function') renderOldCoreTable();
+  }
+}
+
+/**
+ * ============================================================================
+ * 2. LIVE CENTRAL DATABASE DATA FETCHER
+ * ============================================================================
+ */
+async function fetchSiteData(site, suppressToast = false) {
+  // Simpan Part Number yang sedang dipilih saat ini jika mode refresh/update aktif
+  const selectedCleanPn = (suppressToast && currentPartIndex >= 0 && masterStockData[currentPartIndex])
+    ? (masterStockData[currentPartIndex].cleanPn || masterStockData[currentPartIndex].partNumber)
+    : null;
+
+  if (!suppressToast) {
+    showToast(`Connecting to Site ${site} Database...`, 'info');
+  }
+  setSyncStatus('Synchronizing with Central Server...');
+
+  try {
+    const response = await fetch(`${API_URL}?action=GET_ALL_DATA&site=${site}`);
+    const json = await response.json();
+
+    if (json.status === 'SUCCESS' && json.data) {
+      masterStockData = json.data.parts || [];
+      oldCoreRegisterData = json.data.oldCores || [];
+      masterEquipmentList = json.data.equipment || [];
+      backendSupportsCritical = Array.isArray(json.data.criticalParts);
+      criticalPartsList = json.data.criticalParts || [];
+
+      populateMasterEquipmentDatalist();
+      if (typeof calculateSkhqPendingList === 'function') calculateSkhqPendingList();
+
+      const now = new Date();
+      const timeStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth()+1).padStart(2, '0')}/${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} WIB`;
+
+      if (masterStockData.length === 0 && oldCoreRegisterData.length === 0) {
+        setSyncStatus(`Database Ready • No Transaction Data at Site ${site}`);
+      } else {
+        setSyncStatus(`Database Connected: ${timeStr}`);
+      }
+    } else {
+      throw new Error(json.message || 'Failed to load database records.');
+    }
+  } catch (err) {
+    console.warn('Backend connection error:', err);
+    setSyncStatus('Offline Mode / Connection Lost');
+  }
+
+  // Pulihkan posisi part yang dipilih jika sedang me-refresh data, atau kosongkan jika awal masuk
+  if (selectedCleanPn) {
+    currentPartIndex = masterStockData.findIndex(p => (p.cleanPn || p.partNumber) === selectedCleanPn);
+  } else {
+    currentPartIndex = -1;
+  }
+
+  if (typeof initPartCombobox === 'function') initPartCombobox();
+
+  if (currentPartIndex >= 0 && masterStockData[currentPartIndex]) {
+    const cur = masterStockData[currentPartIndex];
+    const inp = document.getElementById('partComboboxInput');
+    if (inp) {
+      inp.value = `${cur.cleanPn || cur.partNumber} - ${cur.partDescription}`;
+    }
+    if (typeof updateClearButtonVisibility === 'function') updateClearButtonVisibility();
+  }
+
+  if (typeof initSkhqCombobox === 'function') initSkhqCombobox();
+  if (typeof renderStockCard === 'function') renderStockCard();
+  if (typeof renderOldCoreTable === 'function') renderOldCoreTable();
+  if (typeof updateOldCoreCounters === 'function') updateOldCoreCounters();
+}
+
+async function refreshCurrentSiteData() {
+  const icon = document.getElementById('refreshIcon');
+  if (icon) icon.classList.add('fa-spin');
+  await fetchSiteData(currentSite, true);
+  if (icon) icon.classList.remove('fa-spin');
+  showToast(`Site ${currentSite} data refreshed!`, 'success');
+}
+
+function setSyncStatus(txt) {
+  const syncElem = document.getElementById('syncTimestamp');
+  if (syncElem) syncElem.textContent = txt;
+}
+
+function populateMasterEquipmentDatalist() {
+  const datalist = document.getElementById('masterEquipmentDatalist');
+  if (!datalist) return;
+  datalist.innerHTML = '';
+
+  masterEquipmentList.forEach(eq => {
+    const opt = document.createElement('option');
+    opt.value = eq.unitId;
+    opt.textContent = `${eq.unitId} - ${eq.model} (${eq.jenis})`;
+    datalist.appendChild(opt);
+  });
+}
+
+/**
+ * ============================================================================
+ * 3. ODOO EXCEL IMPORT ENGINE (LEADING ZERO PRESERVATION)
+ * ============================================================================
+ */
+let stagedUploadFile = null;
+let stagedRawRows = null;
+
+function openUploadModal() {
+  // Pengaman: Cegah role VIEWER membuka modal import
+  const roleUpper = String(currentUser?.role || '').toUpperCase().trim();
+  const isViewer = roleUpper === 'VIEWER' || roleUpper.includes('VIEWER');
+  if (isViewer) {
+    showToast('Import action is restricted for Viewer role.', 'warning');
+    return;
+  }
+
+  resetUploadStaging();
+  const m = document.getElementById('uploadModal');
+  if (m) m.classList.remove('hidden');
+}
+
+function closeUploadModal() {
+  const m = document.getElementById('uploadModal');
+  if (m) m.classList.add('hidden');
+  resetUploadStaging();
+}
+
+function resetUploadStaging() {
+  stagedUploadFile = null;
+  stagedRawRows = null;
+  const dropSec = document.getElementById('uploadDropSection');
+  const stageSec = document.getElementById('uploadStagingSection');
+  const loadSec = document.getElementById('uploadLoadingSection');
+  const fileInp = document.getElementById('odooFileInput');
+
+  if (dropSec) dropSec.classList.remove('hidden');
+  if (stageSec) stageSec.classList.add('hidden');
+  if (loadSec) loadSec.classList.add('hidden');
+  if (fileInp) fileInp.value = '';
+}
+
+function handleDragOver(e) { e.preventDefault(); }
+function handleDragLeave(e) { e.preventDefault(); }
+function handleDrop(e) {
+  e.preventDefault();
+  if (e.dataTransfer.files && e.dataTransfer.files[0]) stageSelectedFile(e.dataTransfer.files[0]);
+}
+function handleFileSelect(e) {
+  if (e.target.files && e.target.files[0]) stageSelectedFile(e.target.files[0]);
+}
+
+/**
+ * Membaca seluruh baris & sel Excel/CSV dengan mempertahankan angka "0" di depan
+ * (Leading Zero Preservation) pada Part Number, No Dokumen, Unit ID, dan Bin Location.
+ */
+function extractSheetRowsPreservingLeadingZeros(worksheet) {
+  if (!worksheet || !worksheet['!ref']) return [];
+
+  const range = XLSX.utils.decode_range(worksheet['!ref']);
+  const rows = [];
+  const textIdentifierCols = new Set();
+
+  // Kata kunci header kolom identitas teks yang tidak boleh dipangkas nol depannya
+  const textColKeywords = [
+    'part', 'manufacturer', 'defaultcode', 'product', 'item',
+    'reference', 'shipment', 'dokumen', 'spb', 'mr', 'sj',
+    'unit', 'bin', 'location', 'rak'
+  ];
+
+  for (let R = range.s.r; R <= range.e.r; R++) {
+    const rowArr = [];
+    let hasAnyValue = false;
+
+    for (let C = range.s.c; C <= range.e.c; C++) {
+      const cellAddress = XLSX.utils.encode_cell({ r: R, c: C });
+      const cell = worksheet[cellAddress];
+
+      if (!cell || cell.v === undefined || cell.v === null) {
+        rowArr.push('');
+        continue;
+      }
+
+      hasAnyValue = true;
+      const formattedText = cell.w !== undefined ? String(cell.w).trim() : '';
+
+      // Deteksi indeks kolom identitas pada area header (10 baris pertama)
+      if (R - range.s.r < 10 && cell.t === 's') {
+        const normHeader = String(cell.v).toLowerCase().replace(/[^a-z0-9]/g, '');
+        const isNumericOrDateCol = ['qty', 'quantity', 'done', 'demand', 'date', 'tanggal'].some(ex => normHeader.includes(ex));
+        if (!isNumericOrDateCol && textColKeywords.some(kw => normHeader.includes(kw))) {
+          textIdentifierCols.add(C);
+        }
+      }
+
+      if (cell.t === 's') {
+        // Sel bertipe String: pertahankan teks persis apa adanya
+        rowArr.push(String(cell.v));
+      } else if (cell.t === 'n') {
+        // Sel bertipe Number: pertahankan jika memiliki angka "0" di depan (misal "04214638")
+        if (/^0\d+$/.test(formattedText)) {
+          rowArr.push(formattedText);
+        } else if (textIdentifierCols.has(C) && formattedText && !formattedText.includes('/') && !formattedText.includes(':')) {
+          rowArr.push(formattedText);
+        } else {
+          // Pertahankan nilai numerik murni untuk Qty dan nomor serial tanggal Excel
+          rowArr.push(cell.v);
+        }
+      } else {
+        rowArr.push(formattedText || cell.v);
+      }
+    }
+
+    if (hasAnyValue) {
+      rows.push(rowArr);
+    }
+  }
+
+  return rows;
+}
+
+function stageSelectedFile(file) {
+  stagedUploadFile = file;
+  showToast(`Reading "${file.name}"...`, 'info');
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, { type: 'array' });
+      const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rawRows = extractSheetRowsPreservingLeadingZeros(worksheet);
+
+      if (!rawRows || rawRows.length < 2) {
+        showToast('File contains no valid data rows.', 'warning');
+        resetUploadStaging();
+        return;
+      }
+
+      stagedRawRows = rawRows;
+      const fnUpper = file.name.toUpperCase();
+      const isIncoming = fnUpper.includes('IN') || fnUpper.includes('MOVE') || fnUpper.includes('SPB');
+      const typeSelect = document.getElementById('stagingTypeSelect');
+      if (typeSelect) typeSelect.value = isIncoming ? 'IMPORT_ODOO_IN' : 'IMPORT_ODOO_OUT';
+
+      const fName = document.getElementById('stagingFileName');
+      const fSize = document.getElementById('stagingFileSize');
+      const rCount = document.getElementById('stagingRowCount');
+      const sBadge = document.getElementById('stagingSiteBadge');
+
+      if (fName) fName.textContent = file.name;
+      if (fSize) fSize.textContent = (file.size / 1024).toFixed(1) + ' KB';
+      if (rCount) rCount.textContent = `${rawRows.length - 1} Data Rows`;
+      if (sBadge) sBadge.textContent = `Site ${currentSite}`;
+
+      const dropSec = document.getElementById('uploadDropSection');
+      const stageSec = document.getElementById('uploadStagingSection');
+      if (dropSec) dropSec.classList.add('hidden');
+      if (stageSec) stageSec.classList.remove('hidden');
+
+    } catch (err) {
+      showToast('Failed to read Excel file: ' + err.message, 'warning');
+      resetUploadStaging();
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+async function executeOdooUpload() {
+  if (!stagedRawRows || stagedRawRows.length < 2) return;
+
+  const stageSec = document.getElementById('uploadStagingSection');
+  const loadSec = document.getElementById('uploadLoadingSection');
+  const typeSelect = document.getElementById('stagingTypeSelect');
+  const actionType = typeSelect ? typeSelect.value : 'IMPORT_ODOO_IN';
+
+  if (stageSec) stageSec.classList.add('hidden');
+  if (loadSec) loadSec.classList.remove('hidden');
+
+  try {
+    const response = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: actionType, site: currentSite, data: stagedRawRows })
+    });
+    const resJson = await response.json();
+
+    if (resJson.status === 'SUCCESS') {
+      closeUploadModal();
+      showToast(resJson.message || 'Odoo data synchronized successfully!', 'success');
+      fetchSiteData(currentSite, true);
+    } else {
+      throw new Error(resJson.message || 'Failed to process data.');
+    }
+  } catch (err) {
+    if (stageSec) stageSec.classList.remove('hidden');
+    if (loadSec) loadSec.classList.add('hidden');
+    showToast('Upload error: ' + err.message, 'warning');
+  }
+}
+
+/**
+ * ============================================================================
+ * 4. GLOBAL KEYBOARD SHORTCUTS, CLICK LISTENERS & UI HELPERS
+ * ============================================================================
+ */
+function highlightComboboxOption(prefix, activeIdx, total, activeClass) {
+  for (let i = 0; i < total; i++) {
+    const el = document.getElementById(`${prefix}-${i}`);
+    if (!el) continue;
+    if (i === activeIdx) {
+      el.classList.add(activeClass);
+      el.scrollIntoView({ block: 'nearest' });
+    } else {
+      el.classList.remove(activeClass);
+    }
+  }
+}
+
+function setupOutsideClickListeners() {
+  document.addEventListener('click', (e) => {
+    const pDrop = document.getElementById('partComboboxDropdown');
+    const pInp = document.getElementById('partComboboxInput');
+    if (pDrop && !pDrop.contains(e.target) && e.target !== pInp && typeof closePartComboboxDropdown === 'function') {
+      closePartComboboxDropdown();
+    }
+
+    const sDrop = document.getElementById('skhqComboboxDropdown');
+    const sInp = document.getElementById('skhqComboboxInput');
+    if (sDrop && !sDrop.contains(e.target) && e.target !== sInp && typeof closeSkhqComboboxDropdown === 'function') {
+      closeSkhqComboboxDropdown();
+    }
+
+    const uDrop = document.getElementById('unitComboboxDropdown');
+    const uInp = document.getElementById('inputCoreUnit');
+    if (uDrop && !uDrop.contains(e.target) && e.target !== uInp && typeof closeUnitComboboxDropdown === 'function') {
+      closeUnitComboboxDropdown();
+    }
+  });
+}
+
+function initFormDates() {
+  const today = new Date().toISOString().split('T')[0];
+  const dt = document.getElementById('inputCoreDate');
+  if (dt) dt.value = today;
+  const sdt = document.getElementById('inputSkhqDate');
+  if (sdt) sdt.value = today;
+}
+
+function setupKeyboardShortcuts() {
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'F2') {
+      e.preventDefault();
+      if (typeof toggleQuickSearchModal === 'function') toggleQuickSearchModal();
+    }
+    if (e.altKey && (e.key === 'p' || e.key === 'P')) {
+      e.preventDefault();
+      switchAppTab('new-part');
+      const inp = document.getElementById('partComboboxInput');
+      if (inp) {
+        inp.focus();
+        inp.select();
+      }
+    }
+    if (e.key === 'Escape') {
+      if (typeof closeLiveCameraModal === 'function') closeLiveCameraModal();
+      if (typeof closePartComboboxDropdown === 'function') closePartComboboxDropdown();
+      if (typeof closeSkhqComboboxDropdown === 'function') closeSkhqComboboxDropdown();
+      closeUploadModal();
+      if (typeof closeInputOldCoreModal === 'function') closeInputOldCoreModal();
+      if (typeof closeSendToSkhqModal === 'function') closeSendToSkhqModal();
+      if (typeof closePrintManifestModal === 'function') closePrintManifestModal();
+      if (typeof closeExportOldCoreModal === 'function') closeExportOldCoreModal();
+      if (typeof closeDailyCriticalReportModal === 'function') closeDailyCriticalReportModal();
+      const outModal = document.getElementById('skhqOutstandingModal');
+      if (outModal) outModal.classList.add('hidden');
+      const sModal = document.getElementById('searchModal');
+      if (sModal) sModal.classList.add('hidden');
+    }
+  });
+}
+
+function formatDateIndo(dateStr) {
+  if (!dateStr) return '-';
+  const parts = String(dateStr).split('-');
+  if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  return dateStr;
+}
+
+function showToast(msg, type = 'success') {
+  const toast = document.getElementById('toastNotification');
+  const toastMsg = document.getElementById('toastMessage');
+  const toastIcon = document.getElementById('toastIcon');
+
+  if (!toast || !toastMsg || !toastIcon) return;
+  toastMsg.textContent = msg;
+
+  if (type === 'success') {
+    toastIcon.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-400"></i>';
+  } else if (type === 'warning') {
+    toastIcon.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber-400"></i>';
+  } else {
+    toastIcon.innerHTML = '<i class="fa-solid fa-circle-info text-blue-400"></i>';
+  }
+
+  toast.classList.remove('translate-y-24', 'opacity-0');
+  toast.classList.add('translate-y-0', 'opacity-100');
+
+  setTimeout(() => {
+    toast.classList.remove('translate-y-0', 'opacity-100');
+    toast.classList.add('translate-y-24', 'opacity-0');
+  }, 3000);
+}
