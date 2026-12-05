@@ -3591,7 +3591,133 @@ async function loadExecutiveReportData() {
       showToast(`Executive Report loaded for Site ${currentSite}!`, 'success');
     }
   } catch (err) {
+    console.error('Error loading executive report:', err);
+    if (statusEl) {
+      statusEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-rose-600 mr-1.5"></i>Failed to compute report: ${err.message}`;
+    }
+    showToast('Failed to load Executive Report: ' + err.message, 'warning');
+  }
+}
+
+/**
+ * Mesin Analisa Lokal Berbasis Aturan (Smart Rule Engine)
+ * Menghasilkan narasi analisa manajerial otomatis dari angka valuasi 5 kelompok & Old Core
+ */
+function buildSmartRuleExecutiveSummary(ctx) {
+  const { site, fromDate, toDate, summaryList, totals, itemRows, dispatchedOldCores } = ctx;
+  const netDelta = totals.inValue - totals.outValue;
+  const netDirection = netDelta >= 0
+    ? `kenaikan bersih nilai persediaan sebesar <strong>+${formatRupiah(netDelta)}</strong>`
+    : `penurunan bersih nilai persediaan sebesar <strong>-${formatRupiah(Math.abs(netDelta))}</strong>`;
+
+  // Cari kelompok kategori dengan Ending Stock Value terbesar
+  const sortedGroups = [...summaryList].sort((a, b) => b.endValue - a.endValue);
+  const topGroup = sortedGroups[0] || { group: 'SPARE PART', endValue: 0, outValue: 0 };
+  const topGroupShare = totals.endValue > 0 ? ((topGroup.endValue / totals.endValue) * 100).toFixed(1) : '0.0';
+
+  // Cari kelompok dengan Outgoing Cost tertinggi
+  const topOutGroup = [...summaryList].sort((a, b) => b.outValue - a.outValue)[0] || { group: '-', outValue: 0 };
+
+  // Cari 2 item dengan nilai stok akhir tertinggi (Pareto)
+  const topItemsText = itemRows.slice(0, 2).map(it =>
+    `<code>${it.cleanPn}</code> (${it.desc}: <strong>${formatRupiah(it.endValue)}</strong>)`
+  ).join(' dan ');
+
+  const totalCoreSentQty = (dispatchedOldCores || []).reduce((acc, c) => acc + (parseFloat(c.qty) || 1), 0);
+
+  return `
+    <ul class="list-disc pl-5 space-y-1.5 text-slate-800">
+      <li>
+        <strong>Posisi Valuasi Persediaan (Site ${site}):</strong> Selama periode <strong>${formatDateIndo(fromDate)} s/d ${formatDateIndo(toDate)}</strong>, nilai saldo persediaan akhir (<em>Ending Stock Value</em>) tercatat sebesar <strong>${formatRupiah(totals.endValue)}</strong> (dari saldo awal <strong>${formatRupiah(totals.begValue)}</strong>), dengan total penerimaan <strong>+${formatRupiah(totals.inValue)}</strong> dan beban pemakaian <strong>-${formatRupiah(totals.outValue)}</strong> (${netDirection}).
+      </li>
+      <li>
+        <strong>Dominasi Kelompok Kategori:</strong> Kelompok <strong>${topGroup.group}</strong> mendominasi struktur aset gudang sebesar <strong>${topGroupShare}%</strong> (<strong>${formatRupiah(topGroup.endValue)}</strong>), sedangkan serapan biaya pemakaian tertinggi terjadi pada kelompok <strong>${topOutGroup.group}</strong> sebesar <strong>${formatRupiah(topOutGroup.outValue)}</strong>.${topItemsText ? ` Item bernilai tertinggi saat ini meliputi ${topItemsText}.` : ''}
+      </li>
+      <li>
+        <strong>Realisasi Pengembalian Old Core (SKHQ):</strong> Tercatat sebanyak <strong>${dispatchedOldCores.length} dokumen/baris pengiriman</strong> (total <strong>${totalCoreSentQty} PC</strong>) komponen bekas berstatus <strong>SENT</strong> telah diberangkatkan ke gudang pusat SKHQ pada periode laporan ini.
+      </li>
+      <li>
+        <strong>Rekomendasi Pengendalian:</strong> Pertahankan akurasi pemetaan harga satuan pada master <code>Part_Category</code> serta lakukan tinjauan berkala pada kelompok <strong>${topOutGroup.group}</strong> untuk menjaga efisiensi biaya pemeliharaan unit.
+      </li>
+    </ul>
+  `;
+}
+
+/**
+ * Menghasilkan Analisa Eksekutif Menggunakan Gemini AI (Server-Side GAS)
+ * dengan Fallback Otomatis ke Smart Rule Engine
+ */
+async function generateExecutiveAiWithGemini() {
+  if (!lastExecutiveComputedData) {
+    await loadExecutiveReportData();
+    if (!lastExecutiveComputedData) return;
+  }
+
+  const btn = document.getElementById('btnGenerateGeminiAi');
+  const badgeEl = document.getElementById('execAiEngineBadge');
+  const aiContentEl = document.getElementById('execPaperAiContent');
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = `<i class="fa-solid fa-spinner animate-spin"></i> <span>Analyzing with Gemini AI...</span>`;
+  }
+
+  try {
+    const d = lastExecutiveComputedData;
+    const compactPayload = {
+      site: d.site,
+      period: `${d.fromDate} to ${d.toDate}`,
+      totalsIDR: {
+        beginningValue: d.totals.begValue,
+        incomingValue: d.totals.inValue,
+        outgoingCost: d.totals.outValue,
+        endingValue: d.totals.endValue
+      },
+      categories: d.summaryList.map(g => ({
+        group: g.group,
+        skuCount: g.itemCount,
+        endingValueIDR: g.endValue,
+        outgoingCostIDR: g.outValue
+      })),
+      top5ItemsByValue: d.itemRows.slice(0, 5).map(it => ({
+        pn: it.cleanPn,
+        desc: it.desc,
+        category: it.category,
+        endQty: it.endQty,
+        endValueIDR: it.endValue
+      })),
+      dispatchedOldCoreCount: d.dispatchedOldCores.length
+    };
+
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'GENERATE_EXECUTIVE_AI',
+        site: d.site,
+        summaryPayload: compactPayload
+      })
+    });
+
+    const json = await res.json();
+    if (json.status === 'SUCCESS' && json.data && json.data.analysisHtml) {
+      d.aiHtml = json.data.analysisHtml;
+      d.aiEngineLabel = json.data.source || 'GEMINI_AI';
+      if (badgeEl) badgeEl.textContent = `Analysis Engine: ${d.aiEngineLabel}`;
+      if (aiContentEl) aiContentEl.innerHTML = d.aiHtml;
+      renderExecutiveReportPreview(d);
+      showToast('Executive AI Analysis generated by Gemini!', 'success');
+    } else {
+      throw new Error(json.message || 'Empty Gemini AI response');
+    }
+  } catch (err) {
     console.warn('Gemini AI fallback:', err);
+    if (lastExecutiveComputedData) {
+      lastExecutiveComputedData.aiHtml = buildSmartRuleExecutiveSummary(lastExecutiveComputedData);
+      lastExecutiveComputedData.aiEngineLabel = 'Smart Rule Engine';
+      if (badgeEl) badgeEl.textContent = 'Analysis Engine: Smart Rule Engine';
+      renderExecutiveReportPreview(lastExecutiveComputedData);
+    }
     showToast('Using Smart Rule Engine analysis (offline/quota fallback).', 'info');
   } finally {
     if (btn) {
