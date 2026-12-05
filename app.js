@@ -2743,15 +2743,15 @@ function doesStockItemMatchCriticalRule(stockItem, rule) {
   if (!isCompatibleCriticalUom(rule.satuan, stockItem.uom)) {
     return false;
   }
-
-  const pn = String(stockItem.cleanPn || stockItem.partNumber || '').toUpperCase().trim();
-  const desc = String(stockItem.partDescription || '').toUpperCase().trim();
-  const combined = `${pn} ${desc}`;
-  const kategori = String(rule.kategori || '').toUpperCase().trim();
-
-  // Pengecualian khusus kategori TYRE agar O-Ring / Flap / Repair tidak terhitung sebagai ban utuh
+  // Pengecualian khusus kategori TYRE agar O-Ring / Flap / Repair satuan tidak terhitung sebagai ban utuh,
+  // namun tetap meloloskan paket ban utuh seperti "TYRE SET (INCLUDE TUBE & FLAP)"
   if (kategori === 'TYRE') {
-    if (/\b(O-RING|ORING|FLAP|PENTIL|VALVE CORE|REPAIR|PATCH|INNER TUBE|BAN DALAM)\b/.test(combined)) {
+    const combinedWithoutIncludes = combined
+      .replace(/\(\s*(INCLUDE|INCLUDED|INC|WITH|PLUS|\+)[^)]*\)/g, ' ')
+      .replace(/\b(INCLUDE|INCLUDED|INC)\s+(TUBE|FLAP|O-RING|ORING)[^,;]*/g, ' ');
+    const isCompleteTyreSet = /\b(TYRE\s*SET|TIRE\s*SET|BAN\s*LUAR)\b/.test(combinedWithoutIncludes);
+
+    if (!isCompleteTyreSet && /\b(O-RING|ORING|FLAP|PENTIL|VALVE CORE|REPAIR|PATCH|INNER TUBE|BAN DALAM)\b/.test(combinedWithoutIncludes)) {
       return false;
     }
   }
