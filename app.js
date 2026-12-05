@@ -1668,7 +1668,6 @@ async function saveNewOldCore(e) {
 
   showToast('Saving Old Core to Central Database...', 'info');
 
-  let photoUploadWarning = '';
   try {
     const res = await fetch(API_URL, {
       method: 'POST',
@@ -1680,13 +1679,8 @@ async function saveNewOldCore(e) {
       })
     });
     const resJson = await res.json();
-    if (resJson.status === 'SUCCESS' && resJson.data) {
-      if (resJson.data.photoUrl) {
-        record.photoUrl = resJson.data.photoUrl;
-      }
-      if (resJson.data.photoError) {
-        photoUploadWarning = resJson.data.photoError;
-      }
+    if (resJson.status === 'SUCCESS' && resJson.data && resJson.data.photoUrl) {
+      record.photoUrl = resJson.data.photoUrl;
     }
   } catch (err) {
     console.warn('Backend sync warning:', err);
@@ -1704,11 +1698,7 @@ async function saveNewOldCore(e) {
   if (qHint) qHint.textContent = '';
 
   renderOldCoreTable();
-  if (photoUploadWarning) {
-    showToast(`Data saved, but photo failed to upload (${photoUploadWarning}). Please authorize Google Drive in GAS.`, 'warning');
-  } else {
-    showToast(`Old Core ${pn} successfully registered at Site ${currentSite}!`, 'success');
-  }
+  showToast(`Old Core ${pn} successfully registered at Site ${currentSite}!`, 'success');
 }
 
 /**
@@ -2736,9 +2726,9 @@ function isCompatibleCriticalUom(ruleUom, partUom) {
   if (r === p) return true;
 
   const uomAliases = {
-    'DRUM': ['DRUM', 'DRM'],
-    'PCS': ['PCS', 'PC', 'UNIT', 'EA', 'SET'],
-    'PC': ['PCS', 'PC', 'UNIT', 'EA', 'SET'],
+    'DRUM': ['DRUM', 'DRM', 'DRUMS'],
+    'PCS': ['PCS', 'PC', 'UNIT', 'UNITS', 'EA', 'SET', 'SETS'],
+    'PC': ['PCS', 'PC', 'UNIT', 'UNITS', 'EA', 'SET', 'SETS'],
     'TBG': ['TBG', 'TBNG', 'TABUNG', 'CYL', 'TUBE']
   };
 
@@ -2799,24 +2789,21 @@ function doesStockItemMatchCriticalRule(stockItem, rule) {
       return /\bGAS\b/.test(desc) && gasDescRegex.test(combined);
     }
 
-    // Pola ukuran ban (mendukung 12.00-20, 12.00-R20, 12.00R20, 12.00-20/18PR, TYRE-12.00-20/18PR, 23.1X26, 265/65-R17)
-    const isTyreSizePattern = kategori === 'TYRE' || /-?R\d|\/\d|\dX\d|\d{2}\.\d{2}[-\s\/R]?\d{2}/.test(kw);
-    if (isTyreSizePattern) {
-      // Hilangkan awalan generik "TYRE" atau "BAN" pada keyword agar ukuran inti (misal "12.00-20/18PR") mudah dicocokkan
-      const cleanSizeKw = kw.replace(/^(TYRE|TIRE|BAN)[-\s]*/i, '').trim();
-      const escapedSizeKw = cleanSizeKw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-      const flexiblePattern = escapedSizeKw
-        .replace(/-?R(\d)/g, '[-\\s\\/]?R?[-\\s]?$1')
-        .replace(/(\d)X(\d)/g, '$1[-\\s]?[XR]?[-\\s]?$2')
-        .replace(/[\/\-]+/g, '[-\\s\\/]?');
+    // Pola ukuran ban (mengandung -R, X, atau / seperti 12.00-R24, 12.00-24, 23.1X26, 265/65-R17)
+    // Huruf "R" dan tanda hubung dibuat opsional agar ban radial (-R24) & bias (-24) otomatis tergabung
+    if (/-?R\d|\/\d|\dX\d/.test(kw)) {
+      const flexiblePattern = escapedKw
+        .replace(/-/g, ' ')
+        .replace(/R(\d)/g, 'R?$1')
+        .replace(/(\d)X(\d)/g, '$1[XR]?$2')
+        .trim()
+        .replace(/\s+/g, '[-\\s]?');
       const flexibleSizeRegex = new RegExp(`(^|[^0-9])${flexiblePattern}([^0-9]|$)`);
       if (flexibleSizeRegex.test(combined)) return true;
 
-      // Normalisasi agresif tanpa pemisah & huruf R (misal "12.00-R20" atau "12.00-20/18PR" -> "12.0020")
-      const coreSizeOnly = cleanSizeKw.split('/')[0].replace(/[-\s]/g, '').replace(/R(\d)/g, '$1');
-      const combinedNormalized = combinedNoDash.replace(/\//g, '').replace(/R(\d)/g, '$1');
-      if (coreSizeOnly.length >= 5 && combinedNormalized.includes(coreSizeOnly)) return true;
+      const kwNoDashNoR = kw.replace(/-/g, '').replace(/R(\d)/g, '$1');
+      const combinedNoDashNoR = combinedNoDash.replace(/R(\d)/g, '$1');
+      return combinedNoDashNoR.includes(kwNoDashNoR);
     }
 
     // Pola kode part atau kekentalan oli (batas non-alfanumerik agar O2 tidak cocok ke CO2 & 10W tidak cocok ke 10W40)
