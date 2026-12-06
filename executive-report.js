@@ -985,15 +985,20 @@ async function generateExecutiveAiWithGemini() {
       dispatchedOldCoreCount: d.dispatchedOldCores.length
     };
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 25000);
+
     const res = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      signal: controller.signal,
       body: JSON.stringify({
         action: 'GENERATE_EXECUTIVE_AI',
         site: d.site,
         summaryPayload: compactPayload
       })
     });
+    clearTimeout(timeoutId);
 
     const json = await res.json();
     if (json.status === 'SUCCESS' && json.data && json.data.analysisHtml) {
