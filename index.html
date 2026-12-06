@@ -740,10 +740,28 @@
               Executive PDF Report Generator (A4 Landscape)
             </h2>
             <p class="text-xs sm:text-sm text-slate-300 mt-0.5">
-              Select <strong class="text-amber-300">Weekly Operational Report (Tactical)</strong> or <strong class="text-amber-300">Monthly Management Detail Report (Comprehensive)</strong> — generates a structured Indonesian PDF report.
+              Select <strong class="text-amber-300">Weekly Operational (Tactical)</strong>, <strong class="text-amber-300">Monthly Executive Recap</strong>, or <strong class="text-amber-300">Monthly Audit Appendix</strong> — generates a structured Indonesian PDF report.
             </p>
           </div>
           <span class="self-start inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/50 text-amber-300 font-mono font-black text-[11px] uppercase tracking-wider shrink-0">
+            <i class="fa-solid fa-user-shield"></i>
+            <span>SUPERADMIN PREVIEW MODE</span>
+          </span>
+        </div>
+
+        <!-- Baris Tombol Utama: Gemini AI & Print/Download PDF -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button type="button" id="btnGenerateGeminiAi" onclick="generateExecutiveAiWithGemini()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-black text-xs sm:text-sm rounded-xl shadow-tactile-blue transition-all flex items-center gap-2">
+            <i class="fa-solid fa-wand-magic-sparkles"></i>
+            <span>Generate AI Analysis (Gemini)</span>
+          </button>
+
+          <button type="button" onclick="printExecutiveReportA4Landscape()" class="px-4 py-2.5 bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white font-black text-xs sm:text-sm rounded-xl shadow-tactile transition-all flex items-center gap-2">
+            <i class="fa-solid fa-file-pdf"></i>
+            <span>Print / Save PDF Report (A4 Landscape)</span>
+          </button>
+        </div>
+
         <!-- Pilihan Mode Laporan (3 Kartu Sejajar) -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div id="execModeCardWeekly" onclick="setExecutiveReportMode('WEEKLY')" class="text-left p-4 rounded-2xl border-2 border-slate-600 bg-slate-800/70 hover:border-slate-500 transition-all cursor-pointer">
