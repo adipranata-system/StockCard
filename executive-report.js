@@ -986,7 +986,7 @@ async function generateExecutiveAiWithGemini() {
     };
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 25000);
+    const timeoutId = setTimeout(() => controller.abort(), 65000);
 
     const res = await fetch(API_URL, {
       method: 'POST',
