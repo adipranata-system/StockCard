@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * KTC STOCK CARD DIGITAL SYSTEM (v3.2 - Modular Architecture)
+ * KTC STOCK CARD DIGITAL SYSTEM (v3.3 - Modular Architecture)
  * MODULE 1: CORE ENGINE, AUTHENTICATION, SITE SWITCHER, & ODOO EXCEL IMPORT
  * 
  * Author: Adi Pranata (Plant & Logistics Supervisor)
@@ -54,7 +54,9 @@ let currentCameraFacingMode = 'environment';
 window.addEventListener('DOMContentLoaded', () => {
   checkStoredUserAuth();
   setupKeyboardShortcuts();
-  setupEnterToNextFieldNavigation();
+  if (typeof setupEnterToNextFieldNavigation === 'function') {
+    setupEnterToNextFieldNavigation();
+  }
   initFormDates();
   setupOutsideClickListeners();
 });
@@ -328,6 +330,321 @@ function switchAppTab(tab) {
 /**
  * ============================================================================
  * 2. LIVE CENTRAL DATABASE DATA FETCHER
+ * ============================================================================
+ */
+async function fetchSiteData(site, suppressToast = false) {
+  // Simpan Part Number yang sedang dipilih saat ini jika mode refresh/update aktif
+  const selectedCleanPn = (suppressToast && currentPartIndex >= 0 && masterStockData[currentPartIndex])
+    ? (masterStockData[currentPartIndex].cleanPn || masterStockData[currentPartIndex].partNumber)
+    : null;
+
+  if (!suppressToast) {
+    showToast(`Connecting to Site ${site} Database...`, 'info');
+  }
+  setSyncStatus('Synchronizing with Central Server...');
+
+  try {
+    const response = await fetch(`${API_URL}?action=GET_ALL_DATA&site=${site}`);
+    const json = await response.json();
+
+    if (json.status === 'SUCCESS' && json.data) {
+      masterStockData = json.data.parts || [];
+      oldCoreRegisterData = json.data.oldCores || [];
+      masterEquipmentList = json.data.equipment || [];
+      backendSupportsCritical = Array.isArray(json.data.criticalParts);
+      criticalPartsList = json.data.criticalParts || [];
+
+      populateMasterEquipmentDatalist();
+      if (typeof calculateSkhqPendingList === 'function') calculateSkhqPendingList();
+
+      const now = new Date();
+      const timeStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth()+1).padStart(2, '0')}/${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} WIB`;
+
+      if (masterStockData.length === 0 && oldCoreRegisterData.length === 0) {
+        setSyncStatus(`Database Ready • No Transaction Data at Site ${site}`);
+      } else {
+        setSyncStatus(`Database Connected: ${timeStr}`);
+      }
+    } else {
+      throw new Error(json.message || 'Failed to load database records.');
+    }
+  } catch (err) {
+    console.warn('Backend connection error:', err);
+    setSyncStatus('Offline Mode / Connection Lost');
+  }
+
+  // Pulihkan posisi part yang dipilih jika sedang me-refresh data, atau kosongkan jika awal masuk
+  if (selectedCleanPn) {
+    currentPartIndex = masterStockData.findIndex(p => (p.cleanPn || p.partNumber) === selectedCleanPn);
+  } else {
+    currentPartIndex = -1;
+  }
+
+  if (typeof initPartCombobox === 'function') initPartCombobox();
+
+  if (currentPartIndex >= 0 && masterStockData[currentPartIndex]) {
+    const cur = masterStockData[currentPartIndex];
+    const inp = document.getElementById('partComboboxInput');
+    if (inp) {
+      inp.value = `${cur.cleanPn || cur.partNumber} - ${cur.partDescription}`;
+    }
+    if (typeof updateClearButtonVisibility === 'function') updateClearButtonVisibility();
+  }
+
+  if (typeof initSkhqCombobox === 'function') initSkhqCombobox();
+  if (typeof renderStockCard === 'function') renderStockCard();
+  if (typeof renderOldCoreTable === 'function') renderOldCoreTable();
+  if (typeof updateOldCoreCounters === 'function') updateOldCoreCounters();
+}
+
+async function refreshCurrentSiteData() {
+  const icon = document.getElementById('refreshIcon');
+  if (icon) icon.classList.add('fa-spin');
+  await fetchSiteData(currentSite, true);
+  if (icon) icon.classList.remove('fa-spin');
+  showToast(`Site ${currentSite} data refreshed!`, 'success');
+}
+
+function setSyncStatus(txt) {
+  const syncElem = document.getElementById('syncTimestamp');
+  if (syncElem) syncElem.textContent = txt;
+}
+
+function populateMasterEquipmentDatalist() {
+  const datalist = document.getElementById('masterEquipmentDatalist');
+  if (!datalist) return;
+  datalist.innerHTML = '';
+
+  masterEquipmentList.forEach(eq => {
+    const opt = document.createElement('option');
+    opt.value = eq.unitId;
+    opt.textContent = `${eq.unitId} - ${eq.model} (${eq.jenis})`;
+    datalist.appendChild(opt);
+  });
+}
+
+/**
+ * ============================================================================
+ * 3. ODOO EXCEL IMPORT ENGINE (LEADING ZERO PRESERVATION)
+ * ============================================================================
+ */
+let stagedUploadFile = null;
+let stagedRawRows = null;
+
+function openUploadModal() {
+  // Pengaman: Cegah role VIEWER membuka modal import
+  const roleUpper = String(currentUser?.role || '').toUpperCase().trim();
+  const isViewer = roleUpper === 'VIEWER' || roleUpper.includes('VIEWER');
+  if (isViewer) {
+    showToast('Import action is restricted for Viewer role.', 'warning');
+    return;
+  }
+
+  resetUploadStaging();
+  const m = document.getElementById('uploadModal');
+  if (m) m.classList.remove('hidden');
+}
+
+function closeUploadModal() {
+  const m = document.getElementById('uploadModal');
+  if (m) m.classList.add('hidden');
+  resetUploadStaging();
+}
+
+function resetUploadStaging() {
+  stagedUploadFile = null;
+  stagedRawRows = null;
+  const dropSec = document.getElementById('uploadDropSection');
+  const stageSec = document.getElementById('uploadStagingSection');
+  const loadSec = document.getElementById('uploadLoadingSection');
+  const fileInp = document.getElementById('odooFileInput');
+
+  if (dropSec) dropSec.classList.remove('hidden');
+  if (stageSec) stageSec.classList.add('hidden');
+  if (loadSec) loadSec.classList.add('hidden');
+  if (fileInp) fileInp.value = '';
+}
+
+function handleDragOver(e) { e.preventDefault(); }
+function handleDragLeave(e) { e.preventDefault(); }
+function handleDrop(e) {
+  e.preventDefault();
+  if (e.dataTransfer.files && e.dataTransfer.files[0]) stageSelectedFile(e.dataTransfer.files[0]);
+}
+function handleFileSelect(e) {
+  if (e.target.files && e.target.files[0]) stageSelectedFile(e.target.files[0]);
+}
+
+/**
+ * Membaca seluruh baris & sel Excel/CSV dengan mempertahankan angka "0" di depan
+ * (Leading Zero Preservation) pada Part Number, No Dokumen, Unit ID, dan Bin Location.
+ */
+function extractSheetRowsPreservingLeadingZeros(worksheet) {
+  if (!worksheet || !worksheet['!ref']) return [];
+
+  const range = XLSX.utils.decode_range(worksheet['!ref']);
+  const rows = [];
+  const textIdentifierCols = new Set();
+
+  // Kata kunci header kolom identitas teks yang tidak boleh dipangkas nol depannya
+  const textColKeywords = [
+    'part', 'manufacturer', 'defaultcode', 'product', 'item',
+    'reference', 'shipment', 'dokumen', 'spb', 'mr', 'sj',
+    'unit', 'bin', 'location', 'rak'
+  ];
+
+  for (let R = range.s.r; R <= range.e.r; R++) {
+    const rowArr = [];
+    let hasAnyValue = false;
+
+    for (let C = range.s.c; C <= range.e.c; C++) {
+      const cellAddress = XLSX.utils.encode_cell({ r: R, c: C });
+      const cell = worksheet[cellAddress];
+
+      if (!cell || cell.v === undefined || cell.v === null) {
+        rowArr.push('');
+        continue;
+      }
+
+      hasAnyValue = true;
+      const formattedText = cell.w !== undefined ? String(cell.w).trim() : '';
+
+      // Deteksi indeks kolom identitas pada area header (10 baris pertama)
+      if (R - range.s.r < 10 && cell.t === 's') {
+        const normHeader = String(cell.v).toLowerCase().replace(/[^a-z0-9]/g, '');
+        const isNumericOrDateCol = ['qty', 'quantity', 'done', 'demand', 'date', 'tanggal'].some(ex => normHeader.includes(ex));
+        if (!isNumericOrDateCol && textColKeywords.some(kw => normHeader.includes(kw))) {
+          textIdentifierCols.add(C);
+        }
+      }
+
+      if (cell.t === 's') {
+        // Sel bertipe String: pertahankan teks persis apa adanya
+        rowArr.push(String(cell.v));
+      } else if (cell.t === 'n') {
+        // Sel bertipe Number: pertahankan jika memiliki angka "0" di depan (misal "04214638")
+        if (/^0\d+$/.test(formattedText)) {
+          rowArr.push(formattedText);
+        } else if (textIdentifierCols.has(C) && formattedText && !formattedText.includes('/') && !formattedText.includes(':')) {
+          rowArr.push(formattedText);
+        } else {
+          // Pertahankan nilai numerik murni untuk Qty dan nomor serial tanggal Excel
+          rowArr.push(cell.v);
+        }
+      } else {
+        rowArr.push(formattedText || cell.v);
+      }
+    }
+
+    if (hasAnyValue) {
+      rows.push(rowArr);
+    }
+  }
+
+  return rows;
+}
+
+function stageSelectedFile(file) {
+  stagedUploadFile = file;
+  showToast(`Reading "${file.name}"...`, 'info');
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, { type: 'array' });
+      const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rawRows = extractSheetRowsPreservingLeadingZeros(worksheet);
+
+      if (!rawRows || rawRows.length < 2) {
+        showToast('File contains no valid data rows.', 'warning');
+        resetUploadStaging();
+        return;
+      }
+
+      stagedRawRows = rawRows;
+      const fnUpper = file.name.toUpperCase();
+      const isIncoming = fnUpper.includes('IN') || fnUpper.includes('MOVE') || fnUpper.includes('SPB');
+      const typeSelect = document.getElementById('stagingTypeSelect');
+      if (typeSelect) typeSelect.value = isIncoming ? 'IMPORT_ODOO_IN' : 'IMPORT_ODOO_OUT';
+
+      const fName = document.getElementById('stagingFileName');
+      const fSize = document.getElementById('stagingFileSize');
+      const rCount = document.getElementById('stagingRowCount');
+      const sBadge = document.getElementById('stagingSiteBadge');
+
+      if (fName) fName.textContent = file.name;
+      if (fSize) fSize.textContent = (file.size / 1024).toFixed(1) + ' KB';
+      if (rCount) rCount.textContent = `${rawRows.length - 1} Data Rows`;
+      if (sBadge) sBadge.textContent = `Site ${currentSite}`;
+
+      const dropSec = document.getElementById('uploadDropSection');
+      const stageSec = document.getElementById('uploadStagingSection');
+      if (dropSec) dropSec.classList.add('hidden');
+      if (stageSec) stageSec.classList.remove('hidden');
+
+    } catch (err) {
+      showToast('Failed to read Excel file: ' + err.message, 'warning');
+      resetUploadStaging();
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+async function executeOdooUpload() {
+  if (!stagedRawRows || stagedRawRows.length < 2) return;
+
+  const stageSec = document.getElementById('uploadStagingSection');
+  const loadSec = document.getElementById('uploadLoadingSection');
+  const typeSelect = document.getElementById('stagingTypeSelect');
+  const actionType = typeSelect ? typeSelect.value : 'IMPORT_ODOO_IN';
+
+  if (stageSec) stageSec.classList.add('hidden');
+  if (loadSec) loadSec.classList.remove('hidden');
+
+  try {
+    const response = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: actionType, site: currentSite, data: stagedRawRows })
+    });
+    const resJson = await response.json();
+
+    if (resJson.status === 'SUCCESS') {
+      closeUploadModal();
+      showToast(resJson.message || 'Odoo data synchronized successfully!', 'success');
+      fetchSiteData(currentSite, true);
+    } else {
+      throw new Error(resJson.message || 'Failed to process data.');
+    }
+  } catch (err) {
+    if (stageSec) stageSec.classList.remove('hidden');
+    if (loadSec) loadSec.classList.add('hidden');
+    showToast('Upload error: ' + err.message, 'warning');
+  }
+}
+
+/**
+ * ============================================================================
+ * 4. GLOBAL KEYBOARD SHORTCUTS, CLICK LISTENERS & UI HELPERS
+ * ============================================================================
+ */
+function highlightComboboxOption(prefix, activeIdx, total, activeClass) {
+  for (let i = 0; i < total; i++) {
+    const el = document.getElementById(`${prefix}-${i}`);
+    if (!el) continue;
+    if (i === activeIdx) {
+      el.classList.add(activeClass);
+      el.scrollIntoView({ block: 'nearest' });
+    } else {
+      el.classList.remove(activeClass);
+    }
+  }
+}
+
+function setupOutsideClickListeners() {
+  document.addEventListener('click', (e) => {
+    const pDrop = document.getElementById('partComboboxDropdown');
     const pInp = document.getElementById('partComboboxInput');
     if (pDrop && !pDrop.contains(e.target) && e.target !== pInp && typeof closePartComboboxDropdown === 'function') {
       closePartComboboxDropdown();
