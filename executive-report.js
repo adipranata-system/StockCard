@@ -803,6 +803,9 @@ async function loadExecutiveReportData() {
       return acc;
     }, { itemCount: 0, begValue: 0, inValue: 0, outValue: 0, endValue: 0, begQty: 0, inQty: 0, outQty: 0, endQty: 0 });
 
+    // Selaraskan persamaan akuntansi agregat (Beg + In - Out = End) agar bebas selisih pembulatan per baris
+    totals.begValue = Math.max(0, totals.endValue - totals.inValue + totals.outValue);
+
     const defaultAiHtml = buildSmartRuleExecutiveSummary({
       site: currentSite,
       fromDate,
@@ -1051,7 +1054,7 @@ function formatCustomNarrativeHtml(rawText) {
  */
 function renderChapterGuideBox(guideText) {
   return `
-    <div class="px-3 py-1.5 bg-slate-100 border-x border-b border-slate-800 text-[10.5px] text-slate-700 leading-snug italic">
+    <div class="px-3 py-1.5 bg-slate-100 border-x border-b border-slate-800 text-[10.5px] text-slate-700 leading-snug italic chapter-guide-box">
       <strong class="not-italic text-slate-900">Panduan Membaca:</strong> ${guideText}
     </div>
   `;
@@ -1574,43 +1577,54 @@ function renderExecutiveReportPreview(data) {
         ${formatCustomNarrativeHtml(customChapterNarratives.bab3)}
 
         <!-- Sub-Tabel A: Top 10 Unit ID Biaya Tertinggi per 5 Kelompok -->
-        <div class="bg-rose-200 text-rose-950 font-black text-[10.5px] uppercase px-2.5 py-1 border border-b-0 border-slate-800 mt-2">
-          A. TOP 10 UNIT ID DENGAN PEMAKAIAN BIAYA TERTINGGI (RINCIAN 5 KELOMPOK KATEGORI)
+        <div class="avoid-break mt-2">
+          <div class="bg-rose-200 text-rose-950 font-black text-[10.5px] uppercase px-2.5 py-1 border border-b-0 border-slate-800">
+            A. TOP 10 UNIT ID DENGAN PEMAKAIAN BIAYA TERTINGGI (RINCIAN 5 KELOMPOK KATEGORI)
+          </div>
+          <table class="w-full table-fixed border-collapse border border-slate-800 text-xs">
+            <thead>
+              <tr class="bg-slate-100 text-slate-950 font-black uppercase text-[8.5px]">
+                <th style="width:3%;" class="py-1 px-1 border border-slate-800 text-center">#</th>
+                <th style="width:9%;" class="py-1 px-1.5 border border-slate-800 text-left">Unit ID</th>
+                <th style="width:16.5%;" class="py-1 px-1.5 border border-slate-800 text-left">Model / Jenis Unit</th>
+                <th style="width:11.5%;" class="py-1 px-1 border border-slate-800 text-right">Spare Part</th>
+                <th style="width:10.5%;" class="py-1 px-1 border border-slate-800 text-right">LOG</th>
+                <th style="width:10.5%;" class="py-1 px-1 border border-slate-800 text-right">Tyre</th>
+                <th style="width:12%;" class="py-1 px-1 border border-slate-800 text-right">Hose &amp; Fitting</th>
+                <th style="width:10.5%;" class="py-1 px-1 border border-slate-800 text-right">Others</th>
+                <th style="width:11.5%;" class="py-1 px-1.5 border border-slate-800 text-right bg-rose-100">Total Cost</th>
+                <th style="width:4.5%;" class="py-1 px-1 border border-slate-800 text-center">Share</th>
+              </tr>
+            </thead>
+            <tbody>${top10UnitsHtml}</tbody>
+          </table>
         </div>
-        <table class="w-full table-fixed border-collapse border border-slate-800 text-xs">
-          <thead>
-            <tr class="bg-slate-100 text-slate-950 font-black uppercase text-[8.5px]">
-              <th style="width:3%;" class="py-1 px-1 border border-slate-800 text-center">#</th>
-              <th style="width:9%;" class="py-1 px-1.5 border border-slate-800 text-left">Unit ID</th>
-              <th style="width:18%;" class="py-1 px-1.5 border border-slate-800 text-left">Model / Jenis Unit</th>
-              <th style="width:11.5%;" class="py-1 px-1 border border-slate-800 text-right">Spare Part</th>
-              <th style="width:10.5%;" class="py-1 px-1 border border-slate-800 text-right">LOG</th>
-              <th style="width:10.5%;" class="py-1 px-1 border border-slate-800 text-right">Tyre</th>
-              <th style="width:10.5%;" class="py-1 px-1 border border-slate-800 text-right">Hose &amp; Fit</th>
-              <th style="width:10.5%;" class="py-1 px-1 border border-slate-800 text-right">Others</th>
-              <th style="width:11.5%;" class="py-1 px-1.5 border border-slate-800 text-right bg-rose-100">Total Cost</th>
-              <th style="width:4.5%;" class="py-1 px-1 border border-slate-800 text-center">Share</th>
-            </tr>
-          </thead>
-          <tbody>${top10UnitsHtml}</tbody>
-        </table>
 
         <!-- Sub-Tabel B: Rekap Biaya per Jenis Unit (Model digabung koma) -->
-        <div class="bg-slate-200 text-slate-950 font-black text-[10.5px] uppercase px-2.5 py-1 border border-b-0 border-slate-800 mt-2.5">
-          B. REKAP BIAYA PEMAKAIAN PER JENIS UNIT (MODEL DIGABUNG PER KELOMPOK ARMADA)
+        <div class="mt-2.5">
+          <div class="bg-slate-200 text-slate-950 font-black text-[10.5px] uppercase px-2.5 py-1 border border-b-0 border-slate-800 chapter-title-bar">
+            B. REKAP BIAYA PEMAKAIAN PER JENIS UNIT (MODEL DIGABUNG PER KELOMPOK ARMADA)
+          </div>
+          <table class="w-full table-fixed border-collapse border border-slate-800 text-xs">
+            <thead>
+              <tr class="bg-slate-100 text-slate-950 font-black uppercase text-[9px]">
+                <th style="width:4%;" class="py-1 px-1 border border-slate-800 text-center">#</th>
+                <th style="width:24%;" class="py-1 px-1.5 border border-slate-800 text-left">Jenis Unit</th>
+                <th style="width:44%;" class="py-1 px-1.5 border border-slate-800 text-left">Daftar Model Unit</th>
+                <th style="width:10%;" class="py-1 px-1 border border-slate-800 text-center">Populasi Aktif</th>
+                <th style="width:18%;" class="py-1 px-1.5 border border-slate-800 text-right">Total Cost (Share)</th>
+              </tr>
+            </thead>
+            <tbody>${unitTypeHtml}</tbody>
+            <tfoot>
+              <tr class="bg-slate-900 text-white font-mono font-black text-[9.5px]">
+                <td colspan="3" class="py-1.5 px-2 border border-slate-800 text-right uppercase">TOTAL BIAYA PEMAKAIAN SELURUH ARMADA</td>
+                <td class="py-1.5 px-1 border border-slate-800 text-center">${data.unitTypeCostList.reduce((s, m) => s + m.unitCount, 0)} Unit</td>
+                <td class="py-1.5 px-1.5 border border-slate-800 text-right text-amber-300 whitespace-nowrap">${formatRupiah(data.totalAllUnitsOutCost)} (100%)</td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
-        <table class="w-full table-fixed border-collapse border border-slate-800 text-xs">
-          <thead>
-            <tr class="bg-slate-100 text-slate-950 font-black uppercase text-[9px]">
-              <th style="width:4%;" class="py-1 px-1 border border-slate-800 text-center">#</th>
-              <th style="width:24%;" class="py-1 px-1.5 border border-slate-800 text-left">Jenis Unit</th>
-              <th style="width:44%;" class="py-1 px-1.5 border border-slate-800 text-left">Daftar Model Unit</th>
-              <th style="width:10%;" class="py-1 px-1 border border-slate-800 text-center">Populasi Aktif</th>
-              <th style="width:18%;" class="py-1 px-1.5 border border-slate-800 text-right">Total Cost (Share)</th>
-            </tr>
-          </thead>
-          <tbody>${unitTypeHtml}</tbody>
-        </table>
 
         <!-- Sub-Tabel C: Grid 2 Kolom (4 Jalur Penerimaan Utama & Top 10 Sumber Terbesar) -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 mt-2.5 avoid-break">
@@ -1629,6 +1643,13 @@ function renderExecutiveReportPreview(data) {
                 </tr>
               </thead>
               <tbody>${incomingChannelsHtml}</tbody>
+              <tfoot>
+                <tr class="bg-slate-900 text-white font-mono font-black text-[9px]">
+                  <td colspan="3" class="py-1.5 px-1.5 border border-slate-800 text-right uppercase">TOTAL PENERIMAAN (ALL CHANNELS)</td>
+                  <td class="py-1.5 px-1.5 border border-slate-800 text-right text-emerald-300 whitespace-nowrap">${formatRupiah(totalChannelsVal)}</td>
+                  <td class="py-1.5 px-1 border border-slate-800 text-center">100%</td>
+                </tr>
+              </tfoot>
             </table>
           </div>
 
@@ -1654,10 +1675,12 @@ function renderExecutiveReportPreview(data) {
 
       <!-- BAB IV: ANALISA PARETO 80/20 & TOP 10 FAST-MOVING ITEMS -->
       <div class="mb-4">
-        <h3 class="text-xs font-black uppercase tracking-wider bg-slate-900 text-white px-3 py-1.5 rounded-t-lg">
-          BAB IV. ANALISA PARETO 80/20 (HIGH-VALUE &amp; COST CONSUMPTION) SERTA TOP 10 FAST-MOVING ITEMS
-        </h3>
-        ${renderChapterGuideBox('Prinsip Pareto 80/20 menyoroti 10 item yang menyumbang porsi terbesar terhadap nilai aset tersimpan (A) dan biaya pemakaian (B). Bagian C menampilkan 10 barang dengan frekuensi pengambilan tertinggi (Fast-Moving) agar stoknya selalu terjaga.')}
+        <div class="chapter-header-group">
+          <h3 class="text-xs font-black uppercase tracking-wider bg-slate-900 text-white px-3 py-1.5 rounded-t-lg">
+            BAB IV. ANALISA PARETO 80/20 (HIGH-VALUE &amp; COST CONSUMPTION) SERTA TOP 10 FAST-MOVING ITEMS
+          </h3>
+          ${renderChapterGuideBox('Prinsip Pareto 80/20 menyoroti 10 item yang menyumbang porsi terbesar terhadap nilai aset tersimpan (A) dan biaya pemakaian (B). Bagian C menampilkan 10 barang dengan frekuensi pengambilan tertinggi (Fast-Moving) agar stoknya selalu terjaga.')}
+        </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 my-2.5 avoid-break">
           <div>
@@ -1974,6 +1997,7 @@ function printExecutiveReportA4Landscape() {
         tfoot { display: table-row-group; }
         tr { break-inside: avoid; page-break-inside: avoid; }
         .avoid-break { break-inside: avoid; page-break-inside: avoid; }
+        .chapter-header-group, .chapter-title-bar, .chapter-guide-box { break-after: avoid; page-break-after: avoid; }
       </style>
     </head>
     <body>
