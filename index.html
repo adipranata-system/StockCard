@@ -847,6 +847,11 @@
         <!-- Baris Kotak Centang Opsional -->
         <div class="pt-2 border-t border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
           <div class="flex flex-wrap items-center gap-4">
+            <label class="inline-flex items-center gap-2 font-bold text-cyan-300 cursor-pointer select-none">
+              <input type="checkbox" id="execExcludeFuel" onchange="if(lastExecutiveComputedData) loadExecutiveReportData()" class="w-4 h-4 rounded text-amber-400 focus:ring-amber-400">
+              <span>Exclude Fuel / DIESEL from Analysis</span>
+            </label>
+
             <label class="inline-flex items-center gap-2 font-bold text-slate-200 cursor-pointer select-none">
               <input type="checkbox" id="execIncludeDailyLedger" onchange="if(lastExecutiveComputedData) renderExecutiveReportPreview(lastExecutiveComputedData)" class="w-4 h-4 rounded text-amber-400 focus:ring-amber-400">
               <span>Include Daily Transaction Ledger</span>
@@ -1745,9 +1750,11 @@
   <!-- ============================================================== -->
   <!-- LOAD SEPARATED APPLICATION LOGIC ENGINES (v3.3)                -->
   <!-- ============================================================== -->
-  <script src="core.js?v=3.3"></script>
-  <script src="stock-card.js?v=3.3"></script>
-  <script src="old-core.js?v=3.3"></script>
-  <script src="executive-report.js?v=3.3"></script>
+  <!-- LOAD SEPARATED APPLICATION LOGIC ENGINES (v3.4)                -->
+  <!-- ============================================================== -->
+  <script src="core.js?v=3.4"></script>
+  <script src="stock-card.js?v=3.4"></script>
+  <script src="old-core.js?v=3.4"></script>
+  <script src="executive-report.js?v=3.4"></script>
 </body>
 </html>
