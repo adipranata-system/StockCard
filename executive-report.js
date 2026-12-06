@@ -1735,7 +1735,7 @@ function renderExecutiveReportPreview(data) {
 
         <!-- Sub-Tabel C: Top 10 Fast-Moving Items (Frekuensi & Kuantitas Keluar Tertinggi) -->
         <div class="avoid-break mt-2">
-          <div class="bg-blue-200 text-blue-950 font-black text-[10.5px] uppercase px-2.5 py-1 border border-b-0 border-slate-800">
+          <div class="bg-blue-200 text-blue-950 font-black text-[10.5px] uppercase px-2.5 py-1 border border-b-0 border-slate-800 chapter-title-bar">
             C. TOP 10 FAST-MOVING ITEMS (FREKUENSI PENGAMBILAN MR &amp; KUANTITAS KELUAR TERTINGGI)
           </div>
           <table class="w-full table-fixed border-collapse border border-slate-800 text-xs">
@@ -1908,15 +1908,15 @@ function printExecutiveReportA4Landscape() {
         .pt-2 { padding-top: 4px; }
         .pt-2\\.5 { padding-top: 5px; }
         .pl-5 { padding-left: 15px; }
-        .mb-4 { margin-bottom: 6px; }
-        .mb-3 { margin-bottom: 5px; }
-        .mb-2 { margin-bottom: 4px; }
+        .mb-4 { margin-bottom: 14px; }
+        .mb-3 { margin-bottom: 8px; }
+        .mb-2 { margin-bottom: 5px; }
         .mt-0\\.5 { margin-top: 1.5px; }
         .mt-1 { margin-top: 2px; }
-        .mt-2 { margin-top: 4px; }
-        .mt-2\\.5 { margin-top: 4.5px; }
-        .mt-3 { margin-top: 5px; }
-        .mt-4 { margin-top: 6px; }
+        .mt-2 { margin-top: 5px; }
+        .mt-2\\.5 { margin-top: 6px; }
+        .mt-3 { margin-top: 8px; }
+        .mt-4 { margin-top: 12px; }
         .mt-10 { margin-top: 24px; }
         .my-2\\.5 { margin-top: 4.5px; margin-bottom: 4.5px; }
         .mx-auto { margin-left: auto; margin-right: auto; }
