@@ -1434,12 +1434,13 @@ function renderExecutiveReportPreview(data) {
   // Bab V: Laporan Pengiriman Old Core ke SKHQ (HANYA STATUS SENT — Tanpa Foto Berat)
   const totalDispatchedCoreQty = data.dispatchedOldCores.reduce((s, c) => s + (parseFloat(c.qty) || 1), 0);
   const oldCoreSentHtml = data.dispatchedOldCores.length === 0
-    ? `<tr><td colspan="8" class="py-3 text-center text-slate-500 italic border border-slate-800">Tidak ada pengiriman Old Core berstatus SENT pada rentang tanggal ini.</td></tr>`
+    ? `<tr><td colspan="9" class="py-3 text-center text-slate-500 italic border border-slate-800">Tidak ada pengiriman Old Core berstatus SENT pada rentang tanggal ini.</td></tr>`
     : data.dispatchedOldCores.map((c, idx) => `
       <tr class="border-b border-slate-400 text-[10px]">
         <td class="py-1 px-1 border border-slate-800 text-center font-mono">${idx + 1}</td>
         <td class="py-1 px-1.5 border border-slate-800 font-mono whitespace-nowrap">${formatDateIndo(c.dateSent || c.date)}</td>
         <td class="py-1 px-1.5 border border-slate-800 font-mono font-black text-blue-950 break-words">${c.sjSiteNumber || '-'}</td>
+        <td class="py-1 px-1.5 border border-slate-800 font-mono font-bold text-orange-950 bg-orange-50/40 break-words">${c.sjSkhq || '-'}</td>
         <td class="py-1 px-1.5 border border-slate-800 font-mono font-bold break-words">${c.cleanPn || c.partNumber}</td>
         <td class="py-1 px-1.5 border border-slate-800 font-semibold break-words">${c.partDescription}</td>
         <td class="py-1 px-1 border border-slate-800 text-center font-mono font-bold">${c.unitId}</td>
@@ -1462,14 +1463,14 @@ function renderExecutiveReportPreview(data) {
         <thead>
           <tr class="bg-slate-200 text-slate-950 font-black uppercase">
             <th style="width:4%;" class="py-1.5 px-1 border border-slate-800 text-center">No</th>
-            <th style="width:9%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Tanggal</th>
-            <th style="width:5%;" class="py-1.5 px-1 border border-slate-800 text-center">Tipe</th>
-            <th style="width:14%;" class="py-1.5 px-1.5 border border-slate-800 text-left">No Dokumen</th>
+            <th style="width:9%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Date</th>
+            <th style="width:5%;" class="py-1.5 px-1 border border-slate-800 text-center">Type</th>
+            <th style="width:14%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Doc No.</th>
             <th style="width:13%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Part Number</th>
-            <th style="width:24%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Deskripsi</th>
-            <th style="width:12%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Alokasi / Sumber</th>
+            <th style="width:24%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Description</th>
+            <th style="width:12%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Allocation / Source</th>
             <th style="width:8%;" class="py-1.5 px-1 border border-slate-800 text-right">Qty</th>
-            <th style="width:11%;" class="py-1.5 px-1.5 border border-slate-800 text-right">Nilai (Rp)</th>
+            <th style="width:11%;" class="py-1.5 px-1.5 border border-slate-800 text-right">Value (IDR)</th>
           </tr>
         </thead>
         <tbody>
@@ -1558,8 +1559,8 @@ function renderExecutiveReportPreview(data) {
           <thead>
             <tr class="bg-slate-200 text-slate-950 font-black uppercase text-[9.5px]">
               <th style="width:4%;" class="py-1.5 px-1 border border-slate-800 text-center">No</th>
-              <th style="width:20%;" class="py-1.5 px-2 border border-slate-800 text-left">Kelompok Kategori</th>
-              <th style="width:9%;" class="py-1.5 px-1 border border-slate-800 text-center">Jumlah SKU</th>
+              <th style="width:20%;" class="py-1.5 px-2 border border-slate-800 text-left">Category Group</th>
+              <th style="width:9%;" class="py-1.5 px-1 border border-slate-800 text-center">SKU Count</th>
               <th style="width:15%;" class="py-1.5 px-2 border border-slate-800 text-right">Beginning Balance</th>
               <th style="width:15%;" class="py-1.5 px-2 border border-slate-800 text-right">Total Incoming (+)</th>
               <th style="width:15%;" class="py-1.5 px-2 border border-slate-800 text-right">Total Outgoing (-)</th>
@@ -1652,9 +1653,9 @@ function renderExecutiveReportPreview(data) {
             <thead>
               <tr class="bg-slate-100 text-slate-950 font-black uppercase text-[9px]">
                 <th style="width:4%;" class="py-1 px-1 border border-slate-800 text-center">#</th>
-                <th style="width:24%;" class="py-1 px-1.5 border border-slate-800 text-left">Jenis Unit</th>
-                <th style="width:44%;" class="py-1 px-1.5 border border-slate-800 text-left">Daftar Model Unit</th>
-                <th style="width:10%;" class="py-1 px-1 border border-slate-800 text-center">Populasi Aktif</th>
+                <th style="width:24%;" class="py-1 px-1.5 border border-slate-800 text-left">Equipment Type</th>
+                <th style="width:44%;" class="py-1 px-1.5 border border-slate-800 text-left">Unit Models</th>
+                <th style="width:10%;" class="py-1 px-1 border border-slate-800 text-center">Active Fleet</th>
                 <th style="width:18%;" class="py-1 px-1.5 border border-slate-800 text-right">Total Cost (Share)</th>
               </tr>
             </thead>
@@ -1679,9 +1680,9 @@ function renderExecutiveReportPreview(data) {
               <thead>
                 <tr class="bg-slate-100 text-slate-950 font-black uppercase text-[8.5px]">
                   <th style="width:6%;" class="py-1 px-1 border border-slate-800 text-center">#</th>
-                  <th style="width:36%;" class="py-1 px-1.5 border border-slate-800 text-left">Jalur Penerimaan</th>
-                  <th style="width:24%;" class="py-1 px-1 border border-slate-800 text-center">Volume Dokumen</th>
-                  <th style="width:24%;" class="py-1 px-1.5 border border-slate-800 text-right">Nilai Masuk</th>
+                  <th style="width:36%;" class="py-1 px-1.5 border border-slate-800 text-left">Supply Channel</th>
+                  <th style="width:24%;" class="py-1 px-1 border border-slate-800 text-center">Doc Volume</th>
+                  <th style="width:24%;" class="py-1 px-1.5 border border-slate-800 text-right">Incoming Value</th>
                   <th style="width:10%;" class="py-1 px-1 border border-slate-800 text-center">Share</th>
                 </tr>
               </thead>
@@ -1704,9 +1705,9 @@ function renderExecutiveReportPreview(data) {
               <thead>
                 <tr class="bg-slate-100 text-slate-950 font-black uppercase text-[8.5px]">
                   <th style="width:6%;" class="py-1 px-1 border border-slate-800 text-center">#</th>
-                  <th style="width:44%;" class="py-1 px-1.5 border border-slate-800 text-left">Asal SKHQ / Unit / Vendor</th>
-                  <th style="width:16%;" class="py-1 px-1 border border-slate-800 text-center">Dokumen</th>
-                  <th style="width:24%;" class="py-1 px-1.5 border border-slate-800 text-right">Nilai Masuk</th>
+                  <th style="width:44%;" class="py-1 px-1.5 border border-slate-800 text-left">Source (SKHQ / Unit / Vendor)</th>
+                  <th style="width:16%;" class="py-1 px-1 border border-slate-800 text-center">Docs</th>
+                  <th style="width:24%;" class="py-1 px-1.5 border border-slate-800 text-right">Incoming Value</th>
                   <th style="width:10%;" class="py-1 px-1 border border-slate-800 text-center">Share</th>
                 </tr>
               </thead>
@@ -1736,7 +1737,7 @@ function renderExecutiveReportPreview(data) {
                   <tr class="bg-slate-100 text-slate-950 font-black uppercase text-[8.5px]">
                     <th style="width:5%;" class="py-1 px-1 border border-slate-800 text-center">#</th>
                     <th style="width:18%;" class="py-1 px-1.5 border border-slate-800 text-left">Part Number</th>
-                    <th style="width:31%;" class="py-1 px-1.5 border border-slate-800 text-left">Deskripsi</th>
+                    <th style="width:31%;" class="py-1 px-1.5 border border-slate-800 text-left">Description</th>
                     <th style="width:12%;" class="py-1 px-1 border border-slate-800 text-right">SOH</th>
                     <th style="width:20%;" class="py-1 px-1.5 border border-slate-800 text-right">Ending Value</th>
                     <th style="width:14%;" class="py-1 px-1 border border-slate-800 text-center">Share (Cum)</th>
@@ -1755,7 +1756,7 @@ function renderExecutiveReportPreview(data) {
                   <tr class="bg-slate-100 text-slate-950 font-black uppercase text-[8.5px]">
                     <th style="width:5%;" class="py-1 px-1 border border-slate-800 text-center">#</th>
                     <th style="width:18%;" class="py-1 px-1.5 border border-slate-800 text-left">Part Number</th>
-                    <th style="width:31%;" class="py-1 px-1.5 border border-slate-800 text-left">Deskripsi</th>
+                    <th style="width:31%;" class="py-1 px-1.5 border border-slate-800 text-left">Description</th>
                     <th style="width:12%;" class="py-1 px-1 border border-slate-800 text-right">Out Qty</th>
                     <th style="width:20%;" class="py-1 px-1.5 border border-slate-800 text-right">Out Cost</th>
                     <th style="width:14%;" class="py-1 px-1 border border-slate-800 text-center">Share (Cum)</th>
@@ -1777,11 +1778,11 @@ function renderExecutiveReportPreview(data) {
               <tr class="bg-slate-100 text-slate-950 font-black uppercase text-[9px]">
                 <th style="width:4%;" class="py-1 px-1 border border-slate-800 text-center">#</th>
                 <th style="width:16%;" class="py-1 px-1.5 border border-slate-800 text-left">Part Number</th>
-                <th style="width:36%;" class="py-1 px-1.5 border border-slate-800 text-left">Deskripsi Barang</th>
-                <th style="width:11%;" class="py-1 px-1 border border-slate-800 text-center">Kategori</th>
-                <th style="width:9%;" class="py-1 px-1 border border-slate-800 text-center">Frekuensi</th>
+                <th style="width:36%;" class="py-1 px-1.5 border border-slate-800 text-left">Description</th>
+                <th style="width:11%;" class="py-1 px-1 border border-slate-800 text-center">Category</th>
+                <th style="width:9%;" class="py-1 px-1 border border-slate-800 text-center">Freq</th>
                 <th style="width:10%;" class="py-1 px-1.5 border border-slate-800 text-right">Total Out</th>
-                <th style="width:14%;" class="py-1 px-1.5 border border-slate-800 text-right">Total Nilai Out</th>
+                <th style="width:14%;" class="py-1 px-1.5 border border-slate-800 text-right">Total Out Value</th>
               </tr>
             </thead>
             <tbody>${top10FastMovingHtml}</tbody>
@@ -1798,8 +1799,8 @@ function renderExecutiveReportPreview(data) {
               <tr class="bg-slate-100 text-slate-950 font-black uppercase text-[9px]">
                 <th style="width:4%;" class="py-1 px-1 border border-slate-800 text-center">#</th>
                 <th style="width:15%;" class="py-1 px-1.5 border border-slate-800 text-left">Part Number</th>
-                <th style="width:32%;" class="py-1 px-1.5 border border-slate-800 text-left">Deskripsi Barang</th>
-                <th style="width:10%;" class="py-1 px-1 border border-slate-800 text-center">Kategori</th>
+                <th style="width:32%;" class="py-1 px-1.5 border border-slate-800 text-left">Description</th>
+                <th style="width:10%;" class="py-1 px-1 border border-slate-800 text-center">Category</th>
                 <th style="width:10%;" class="py-1 px-1 border border-slate-800 text-center">Bin Loc</th>
                 <th style="width:9%;" class="py-1 px-1.5 border border-slate-800 text-right">SOH (Qty)</th>
                 <th style="width:12%;" class="py-1 px-1.5 border border-slate-800 text-right bg-amber-100">Ending Value</th>
@@ -1824,13 +1825,14 @@ function renderExecutiveReportPreview(data) {
           <thead>
             <tr class="bg-slate-200 text-slate-950 font-black uppercase text-[9px]">
               <th style="width:4%;" class="py-1.5 px-1 border border-slate-800 text-center">No</th>
-              <th style="width:10%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Tgl Kirim</th>
-              <th style="width:15%;" class="py-1.5 px-1.5 border border-slate-800 text-left">No. SPB Site</th>
-              <th style="width:15%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Part Number</th>
-              <th style="width:31%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Deskripsi Komponen</th>
-              <th style="width:9%;" class="py-1.5 px-1 border border-slate-800 text-center">Unit ID</th>
-              <th style="width:7%;" class="py-1.5 px-1 border border-slate-800 text-center">Qty</th>
-              <th style="width:9%;" class="py-1.5 px-1 border border-slate-800 text-center">Foto Bukti</th>
+              <th style="width:9%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Date Sent</th>
+              <th style="width:13%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Site SPB No.</th>
+              <th style="width:14%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Origin SKHQ SPB</th>
+              <th style="width:13%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Part Number</th>
+              <th style="width:25%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Component Description</th>
+              <th style="width:8%;" class="py-1.5 px-1 border border-slate-800 text-center">Unit ID</th>
+              <th style="width:6%;" class="py-1.5 px-1 border border-slate-800 text-center">Qty</th>
+              <th style="width:8%;" class="py-1.5 px-1 border border-slate-800 text-center">Photo</th>
             </tr>
           </thead>
           <tbody>
@@ -1838,7 +1840,7 @@ function renderExecutiveReportPreview(data) {
           </tbody>
           <tfoot>
             <tr class="bg-slate-100 font-mono font-black text-[10px]">
-              <td colspan="6" class="py-1.5 px-2 border border-slate-800 text-right uppercase">TOTAL OLD CORE DISPATCHED TO SKHQ (STATUS: SENT ONLY)</td>
+              <td colspan="7" class="py-1.5 px-2 border border-slate-800 text-right uppercase">TOTAL OLD CORE DISPATCHED TO SKHQ (STATUS: SENT ONLY)</td>
               <td class="py-1.5 px-1 border border-slate-800 text-center whitespace-nowrap">${totalDispatchedCoreQty} PC</td>
               <td class="py-1.5 px-1 border border-slate-800 text-center text-[9px] text-slate-600">VERIFIED</td>
             </tr>
