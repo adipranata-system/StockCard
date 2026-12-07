@@ -140,12 +140,14 @@ function applyUserSession(user) {
   const roleUpper = String(user.role || '').toUpperCase().trim();
   const siteUpper = String(user.site || '').toUpperCase().trim();
 
-  // Deteksi wewenang role VIEWER & SUPERUSER (ADMIN disetarakan dengan STOREMAN: terkunci 1 site)
+  // Deteksi wewenang role VIEWER, STOREMAN, ADMIN & SUPERUSER
   const isViewer = roleUpper === 'VIEWER' || roleUpper.includes('VIEWER');
+  const isStoreman = roleUpper === 'STOREMAN' || roleUpper.includes('STOREMAN');
   const isSuper = roleUpper.includes('SUPER') || siteUpper === 'ALL' || roleUpper.includes('PLANNER');
   const isStrictSuperadmin = roleUpper === 'SUPERADMIN' || roleUpper.includes('SUPERADMIN');
+  const canImportOdoo = !isViewer && !isStoreman && (roleUpper === 'ADMIN' || isSuper);
 
-  // Penerapan Isolasi Khusus Role VIEWER & Eksklusivitas SUPERADMIN untuk Executive Report
+  // Penerapan Isolasi Khusus Role VIEWER, STOREMAN & Eksklusivitas SUPERADMIN
   const importBtn = document.getElementById('headerImportBtn');
   const tabSwitcher = document.getElementById('mainTabSwitcherContainer');
   const execTabBtn = document.getElementById('tabBtnExecutiveReport');
@@ -159,8 +161,14 @@ function applyUserSession(user) {
     // Kunci tampilan ke Active Stock Card murni
     switchAppTab('new-part');
   } else {
-    // Tampilkan untuk role operasional (Storeman, Supervisor, Admin)
-    if (importBtn) importBtn.classList.remove('hidden');
+    // Tombol Import hanya tampil untuk ADMIN, SUPERVISOR, dan SUPERADMIN (STOREMAN disembunyikan)
+    if (importBtn) {
+      if (canImportOdoo) {
+        importBtn.classList.remove('hidden');
+      } else {
+        importBtn.classList.add('hidden');
+      }
+    }
     if (tabSwitcher) tabSwitcher.classList.remove('hidden');
 
     // Tab Executive Report hanya muncul jika login sebagai SUPERADMIN
@@ -425,18 +433,18 @@ function populateMasterEquipmentDatalist() {
 
 /**
  * ============================================================================
- * 3. ODOO EXCEL IMPORT ENGINE (LEADING ZERO PRESERVATION)
+ * 3. ODOO EXCEL IMPORT ENGINE (LEADING ZERO PRESERVATION & SMART VALIDATOR)
  * ============================================================================
  */
 let stagedUploadFile = null;
 let stagedRawRows = null;
 
 function openUploadModal() {
-  // Pengaman: Cegah role VIEWER membuka modal import
+  // Pengaman: Hanya ADMIN, SUPERVISOR, dan SUPERADMIN yang boleh membuka modal import (STOREMAN & VIEWER dilarang)
   const roleUpper = String(currentUser?.role || '').toUpperCase().trim();
-  const isViewer = roleUpper === 'VIEWER' || roleUpper.includes('VIEWER');
-  if (isViewer) {
-    showToast('Import action is restricted for Viewer role.', 'warning');
+  const isAllowed = roleUpper === 'ADMIN' || roleUpper.includes('SUPER') || roleUpper.includes('PLANNER');
+  if (!isAllowed) {
+    showToast(`Import action is restricted for ${roleUpper || 'this'} role.`, 'warning');
     return;
   }
 
@@ -476,72 +484,72 @@ function handleFileSelect(e) {
 }
 
 /**
- * Membaca seluruh baris & sel Excel/CSV dengan mempertahankan angka "0" di depan
- * (Leading Zero Preservation) pada Part Number, No Dokumen, Unit ID, dan Bin Location.
+ * Analisis otomatis isi file Excel Odoo berdasarkan kolom "From" dan "To"
+ * - Data OUT: Kolom "From" berisi "Partners/TNPN Stock" atau "Partners/TTLP Stock"
+ * - Data IN : Kolom "To" berisi "Partners/TNPN Stock" atau "Partners/TTLP Stock"
  */
-function extractSheetRowsPreservingLeadingZeros(worksheet) {
-  if (!worksheet || !worksheet['!ref']) return [];
+function inspectOdooRowsDirectionAndSite(rawRows, activeSite) {
+  const targetSite = String(activeSite || 'TNPN').toUpperCase().trim();
+  const otherSite = targetSite === 'TNPN' ? 'TTLP' : 'TNPN';
 
-  const range = XLSX.utils.decode_range(worksheet['!ref']);
-  const rows = [];
-  const textIdentifierCols = new Set();
-
-  // Kata kunci header kolom identitas teks yang tidak boleh dipangkas nol depannya
-  const textColKeywords = [
-    'part', 'manufacturer', 'defaultcode', 'product', 'item',
-    'reference', 'shipment', 'dokumen', 'spb', 'mr', 'sj',
-    'unit', 'bin', 'location', 'rak'
-  ];
-
-  for (let R = range.s.r; R <= range.e.r; R++) {
-    const rowArr = [];
-    let hasAnyValue = false;
-
-    for (let C = range.s.c; C <= range.e.c; C++) {
-      const cellAddress = XLSX.utils.encode_cell({ r: R, c: C });
-      const cell = worksheet[cellAddress];
-
-      if (!cell || cell.v === undefined || cell.v === null) {
-        rowArr.push('');
-        continue;
-      }
-
-      hasAnyValue = true;
-      const formattedText = cell.w !== undefined ? String(cell.w).trim() : '';
-
-      // Deteksi indeks kolom identitas pada area header (10 baris pertama)
-      if (R - range.s.r < 10 && cell.t === 's') {
-        const normHeader = String(cell.v).toLowerCase().replace(/[^a-z0-9]/g, '');
-        const isNumericOrDateCol = ['qty', 'quantity', 'done', 'demand', 'date', 'tanggal'].some(ex => normHeader.includes(ex));
-        if (!isNumericOrDateCol && textColKeywords.some(kw => normHeader.includes(kw))) {
-          textIdentifierCols.add(C);
-        }
-      }
-
-      if (cell.t === 's') {
-        // Sel bertipe String: pertahankan teks persis apa adanya
-        rowArr.push(String(cell.v));
-      } else if (cell.t === 'n') {
-        // Sel bertipe Number: pertahankan jika memiliki angka "0" di depan (misal "04214638")
-        if (/^0\d+$/.test(formattedText)) {
-          rowArr.push(formattedText);
-        } else if (textIdentifierCols.has(C) && formattedText && !formattedText.includes('/') && !formattedText.includes(':')) {
-          rowArr.push(formattedText);
-        } else {
-          // Pertahankan nilai numerik murni untuk Qty dan nomor serial tanggal Excel
-          rowArr.push(cell.v);
-        }
-      } else {
-        rowArr.push(formattedText || cell.v);
-      }
-    }
-
-    if (hasAnyValue) {
-      rows.push(rowArr);
+  let headerRowIdx = 0;
+  for (let r = 0; r < Math.min(rawRows.length, 10); r++) {
+    const rowStr = (rawRows[r] || []).map(c => String(c || '').toLowerCase().replace(/[^a-z0-9]/g, '')).join(' ');
+    if (rowStr.includes('from') || rowStr.includes('to') || rowStr.includes('product') || rowStr.includes('reference')) {
+      headerRowIdx = r;
+      break;
     }
   }
 
-  return rows;
+  const headers = (rawRows[headerRowIdx] || []).map(h => String(h || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const colFrom = headers.findIndex(h => h === 'from' || h.includes('sourcelocation'));
+  const colTo = headers.findIndex(h => h === 'to' || h.includes('destinationlocation'));
+
+  let hasTargetFrom = false;
+  let hasTargetTo = false;
+  let hasOtherFrom = false;
+  let hasOtherTo = false;
+
+  const targetSig = `PARTNERS/${targetSite} STOCK`;
+  const otherSig = `PARTNERS/${otherSite} STOCK`;
+
+  const maxScan = Math.min(rawRows.length, headerRowIdx + 200);
+  for (let r = headerRowIdx + 1; r < maxScan; r++) {
+    const row = rawRows[r];
+    if (!row) continue;
+
+    if (colFrom !== -1 && row[colFrom]) {
+      const fVal = String(row[colFrom]).toUpperCase().replace(/\s+/g, ' ').trim();
+      if (fVal.includes(targetSig)) hasTargetFrom = true;
+      if (fVal.includes(otherSig)) hasOtherFrom = true;
+    }
+    if (colTo !== -1 && row[colTo]) {
+      const tVal = String(row[colTo]).toUpperCase().replace(/\s+/g, ' ').trim();
+      if (tVal.includes(targetSig)) hasTargetTo = true;
+      if (tVal.includes(otherSig)) hasOtherTo = true;
+    }
+  }
+
+  if ((hasOtherFrom || hasOtherTo) && !hasTargetFrom && !hasTargetTo) {
+    return {
+      valid: false,
+      detectedAction: null,
+      errorMessage: `File ini milik Site ${otherSite}, sedangkan Anda sedang aktif di Site ${targetSite}.`
+    };
+  }
+
+  let detectedAction = null;
+  if (hasTargetFrom && !hasTargetTo) {
+    detectedAction = 'IMPORT_ODOO_OUT';
+  } else if (hasTargetTo && !hasTargetFrom) {
+    detectedAction = 'IMPORT_ODOO_IN';
+  }
+
+  return {
+    valid: true,
+    detectedAction: detectedAction,
+    errorMessage: ''
+  };
 }
 
 function stageSelectedFile(file) {
@@ -562,11 +570,21 @@ function stageSelectedFile(file) {
         return;
       }
 
+      // Validasi kecocokan Site & Deteksi Otomatis Tipe Transaksi (IN vs OUT)
+      const inspection = inspectOdooRowsDirectionAndSite(rawRows, currentSite);
+      if (!inspection.valid) {
+        showToast(inspection.errorMessage, 'warning');
+        resetUploadStaging();
+        return;
+      }
+
       stagedRawRows = rawRows;
       const fnUpper = file.name.toUpperCase();
-      const isIncoming = fnUpper.includes('IN') || fnUpper.includes('MOVE') || fnUpper.includes('SPB');
+      const fallbackIsIn = fnUpper.includes('IN') || fnUpper.includes('MOVE') || fnUpper.includes('SPB');
+      const autoAction = inspection.detectedAction || (fallbackIsIn ? 'IMPORT_ODOO_IN' : 'IMPORT_ODOO_OUT');
+
       const typeSelect = document.getElementById('stagingTypeSelect');
-      if (typeSelect) typeSelect.value = isIncoming ? 'IMPORT_ODOO_IN' : 'IMPORT_ODOO_OUT';
+      if (typeSelect) typeSelect.value = autoAction;
 
       const fName = document.getElementById('stagingFileName');
       const fSize = document.getElementById('stagingFileSize');
@@ -599,6 +617,21 @@ async function executeOdooUpload() {
   const typeSelect = document.getElementById('stagingTypeSelect');
   const actionType = typeSelect ? typeSelect.value : 'IMPORT_ODOO_IN';
 
+  // Pengaman Anti-Salah Impor di sisi klien sebelum kirim ke server
+  const inspection = inspectOdooRowsDirectionAndSite(stagedRawRows, currentSite);
+  if (!inspection.valid) {
+    showToast(inspection.errorMessage, 'warning');
+    return;
+  }
+  if (inspection.detectedAction && inspection.detectedAction !== actionType) {
+    const detectedLabel = inspection.detectedAction === 'IMPORT_ODOO_OUT'
+      ? `DATA OUT (Kolom "From" berisi Partners/${currentSite} Stock)`
+      : `DATA IN (Kolom "To" berisi Partners/${currentSite} Stock)`;
+    const chosenLabel = actionType === 'IMPORT_ODOO_IN' ? 'Incoming Receipts (IN)' : 'Outgoing Issues (OUT)';
+    showToast(`IMPOR DIBLOKIR: File terdeteksi sebagai ${detectedLabel}, tidak dapat diimpor sebagai ${chosenLabel}!`, 'warning');
+    return;
+  }
+
   if (stageSec) stageSec.classList.add('hidden');
   if (loadSec) loadSec.classList.remove('hidden');
 
@@ -606,7 +639,12 @@ async function executeOdooUpload() {
     const response = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: actionType, site: currentSite, data: stagedRawRows })
+      body: JSON.stringify({
+        action: actionType,
+        site: currentSite,
+        userRole: currentUser?.role || '',
+        data: stagedRawRows
+      })
     });
     const resJson = await response.json();
 
