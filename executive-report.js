@@ -781,6 +781,17 @@ async function loadExecutiveReportData() {
       .sort((a, b) => b.outTxCount - a.outTxCount || b.outQty - a.outQty)
       .slice(0, 10);
 
+    // Top 10 Slow / Non-Moving Stock (tanpa mutasi In/Out pada periode ini, diurutkan dari Ending Value terbesar)
+    const totalNonMovingVal = stockHealth.nonMovingEndValue || 0;
+    const top10NonMoving = allStockItemRows
+      .filter(r => !r.hasMovement && r.endQty > 0 && r.endValue > 0)
+      .sort((a, b) => b.endValue - a.endValue || b.endQty - a.endQty)
+      .slice(0, 10)
+      .map(r => ({
+        ...r,
+        nonMovingSharePct: totalNonMovingVal > 0 ? ((r.endValue / totalNonMovingVal) * 100).toFixed(1) : '0.0'
+      }));
+
     // Filter Old Core: HANYA status 'SENT' (item PENDING disembunyikan total)
     const dispatchedOldCores = oldCoreRegisterData.filter(c => {
       if (String(c.status || '').toUpperCase().trim() !== 'SENT') return false;
@@ -847,6 +858,7 @@ async function loadExecutiveReportData() {
       top10HighValue: top10HighValue,
       top10Consumption: top10Consumption,
       top10FastMoving: top10FastMoving,
+      top10NonMoving: top10NonMoving,
       dailyTransactions: dailyTransactions,
       dispatchedOldCores: dispatchedOldCores,
       aiHtml: defaultAiHtml,
@@ -1402,6 +1414,23 @@ function renderExecutiveReportPreview(data) {
       </tr>
     `).join('');
 
+  // Bab IV-D: Top 10 Slow / Non-Moving Stock (Stok Mengendap Bernilai Tertinggi)
+  const top10NonMovingList = data.top10NonMoving || [];
+  const top10NonMovingHtml = top10NonMovingList.length === 0
+    ? `<tr><td colspan="8" class="py-3 text-center text-slate-500 italic border border-slate-800">Tidak ada stok pasif (non-moving) bernilai pada periode ini.</td></tr>`
+    : top10NonMovingList.map((it, idx) => `
+      <tr class="border-b border-slate-400 text-[10px]">
+        <td class="py-1 px-1 border border-slate-800 text-center font-mono font-bold">${idx + 1}</td>
+        <td class="py-1 px-1.5 border border-slate-800 font-mono font-bold text-slate-950 break-words">${it.cleanPn}</td>
+        <td class="py-1 px-1.5 border border-slate-800 font-semibold text-slate-800 break-words">${it.desc}</td>
+        <td class="py-1 px-1 border border-slate-800 text-center font-bold text-[9px]">${it.category}</td>
+        <td class="py-1 px-1 border border-slate-800 text-center font-mono font-bold text-slate-700 break-words">${it.binLoc || '--'}</td>
+        <td class="py-1 px-1.5 border border-slate-800 text-right font-mono whitespace-nowrap">${it.endQty} ${it.uom}</td>
+        <td class="py-1 px-1.5 border border-slate-800 text-right font-mono font-black bg-amber-50/70 text-amber-950 whitespace-nowrap">${formatRupiah(it.endValue)}</td>
+        <td class="py-1 px-1 border border-slate-800 text-center font-mono font-bold whitespace-nowrap">${it.nonMovingSharePct}%</td>
+      </tr>
+    `).join('');
+
   // Bab V: Laporan Pengiriman Old Core ke SKHQ (HANYA STATUS SENT — Tanpa Foto Berat)
   const totalDispatchedCoreQty = data.dispatchedOldCores.reduce((s, c) => s + (parseFloat(c.qty) || 1), 0);
   const oldCoreSentHtml = data.dispatchedOldCores.length === 0
@@ -1692,9 +1721,9 @@ function renderExecutiveReportPreview(data) {
         <div class="avoid-break">
           <div class="chapter-header-group">
             <h3 class="text-xs font-black uppercase tracking-wider bg-slate-900 text-white px-3 py-1.5 rounded-t-lg">
-              BAB IV. ANALISA PARETO 80/20 (HIGH-VALUE &amp; COST CONSUMPTION) SERTA TOP 10 FAST-MOVING ITEMS
+              BAB IV. ANALISA PARETO 80/20, TOP 10 FAST-MOVING &amp; TOP 10 SLOW / NON-MOVING STOCK
             </h3>
-            ${renderChapterGuideBox('Prinsip Pareto 80/20 menyoroti 10 item yang menyumbang porsi terbesar terhadap nilai aset tersimpan (A) dan biaya pemakaian (B). Bagian C menampilkan 10 barang dengan frekuensi pengambilan tertinggi (Fast-Moving) agar stoknya selalu terjaga.')}
+            ${renderChapterGuideBox('Prinsip Pareto 80/20 menyoroti 10 item terbesar pada nilai aset tersimpan (A) dan biaya pemakaian (B). Bagian C menampilkan 10 item paling sering diambil (Fast-Moving), sedangkan Bagian D menyoroti 10 item stok mengendap bernilai tertinggi (Slow/Non-Moving) untuk evaluasi efisiensi modal kerja.')}
           </div>
 
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 my-2.5">
@@ -1756,6 +1785,28 @@ function renderExecutiveReportPreview(data) {
               </tr>
             </thead>
             <tbody>${top10FastMovingHtml}</tbody>
+          </table>
+        </div>
+
+        <!-- Sub-Tabel D: Top 10 Slow / Non-Moving Stock (Stok Mengendap Bernilai Tertinggi) -->
+        <div class="avoid-break mt-2.5">
+          <div class="bg-amber-200 text-amber-950 font-black text-[10.5px] uppercase px-2.5 py-1 border border-b-0 border-slate-800 chapter-title-bar">
+            D. TOP 10 SLOW / NON-MOVING STOCK (STOK MENGENDAP TANPA MUTASI PERIODE INI — NILAI TERTINGGI)
+          </div>
+          <table class="w-full table-fixed border-collapse border border-slate-800 text-xs">
+            <thead>
+              <tr class="bg-slate-100 text-slate-950 font-black uppercase text-[9px]">
+                <th style="width:4%;" class="py-1 px-1 border border-slate-800 text-center">#</th>
+                <th style="width:15%;" class="py-1 px-1.5 border border-slate-800 text-left">Part Number</th>
+                <th style="width:32%;" class="py-1 px-1.5 border border-slate-800 text-left">Deskripsi Barang</th>
+                <th style="width:10%;" class="py-1 px-1 border border-slate-800 text-center">Kategori</th>
+                <th style="width:10%;" class="py-1 px-1 border border-slate-800 text-center">Bin Loc</th>
+                <th style="width:9%;" class="py-1 px-1.5 border border-slate-800 text-right">SOH (Qty)</th>
+                <th style="width:12%;" class="py-1 px-1.5 border border-slate-800 text-right bg-amber-100">Ending Value</th>
+                <th style="width:8%;" class="py-1 px-1 border border-slate-800 text-center">Share NM</th>
+              </tr>
+            </thead>
+            <tbody>${top10NonMovingHtml}</tbody>
           </table>
         </div>
       </div>
