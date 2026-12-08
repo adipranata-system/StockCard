@@ -22,6 +22,7 @@ let partValuationMetaMap = {};
 let partValuationLoadedSite = null;
 let executiveReportMode = 'MONTHLY_RECAP'; // 'WEEKLY' | 'MONTHLY_RECAP' | 'MONTHLY_AUDIT'
 let lastExecutiveComputedData = null;
+let siteCutoffInfo = null;
 
 // IN-MEMORY MASTER CACHE
 let masterStockData = [];
@@ -270,6 +271,7 @@ function switchSite(siteKey) {
   partValuationMetaMap = {};
   partValuationLoadedSite = null;
   lastExecutiveComputedData = null;
+  siteCutoffInfo = null;
   updateSiteVisuals();
   fetchSiteData(siteKey);
   if (activeTab === 'executive-report') {
@@ -361,6 +363,8 @@ async function fetchSiteData(site, suppressToast = false) {
       masterEquipmentList = json.data.equipment || [];
       backendSupportsCritical = Array.isArray(json.data.criticalParts);
       criticalPartsList = json.data.criticalParts || [];
+      siteCutoffInfo = json.data.cutoffInfo || null;
+      if (typeof renderExecutiveCutoffStatus === 'function') renderExecutiveCutoffStatus();
 
       populateMasterEquipmentDatalist();
       if (typeof calculateSkhqPendingList === 'function') calculateSkhqPendingList();
@@ -471,6 +475,8 @@ function resetUploadStaging() {
   if (stageSec) stageSec.classList.add('hidden');
   if (loadSec) loadSec.classList.add('hidden');
   if (fileInp) fileInp.value = '';
+  const warnBox = document.getElementById('stagingCutoffWarningBox');
+  if (warnBox) warnBox.remove();
 }
 
 function handleDragOver(e) { e.preventDefault(); }
@@ -621,6 +627,62 @@ function inspectOdooRowsDirectionAndSite(rawRows, activeSite) {
   };
 }
 
+/**
+ * Menghitung jumlah baris transaksi di file Excel yang berada pada periode Cut-Off (<= effectiveCutoffDate)
+ */
+function countCutoffRowsInOdoo(rawRows, cutoffDateStr) {
+  if (!cutoffDateStr || !rawRows || rawRows.length < 2) return 0;
+
+  let headerRowIdx = 0;
+  for (let r = 0; r < Math.min(rawRows.length, 10); r++) {
+    const rowStr = (rawRows[r] || []).map(c => String(c || '').toLowerCase().replace(/[^a-z0-9]/g, '')).join(' ');
+    if (rowStr.includes('date') || rowStr.includes('tanggal') || rowStr.includes('product') || rowStr.includes('reference')) {
+      headerRowIdx = r;
+      break;
+    }
+  }
+
+  const headers = (rawRows[headerRowIdx] || []).map(h => String(h || '').toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const colDate = headers.findIndex(h => h === 'date' || h === 'tanggal' || h.includes('effectivedate') || h.includes('scheduleddate') || h.includes('date'));
+  if (colDate === -1) return 0;
+
+  const parseExcelDateToYmd = (val) => {
+    if (!val && val !== 0) return '';
+    if (val instanceof Date) {
+      return `${val.getFullYear()}-${String(val.getMonth() + 1).padStart(2, '0')}-${String(val.getDate()).padStart(2, '0')}`;
+    }
+    const num = parseFloat(val);
+    if (!isNaN(num) && num > 30000 && num < 70000) {
+      const utcDays = Math.floor(num - 25569);
+      const d = new Date(utcDays * 86400 * 1000);
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+    }
+    const str = String(val).trim().split(' ')[0];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+    if (str.includes('/')) {
+      const parts = str.split('/');
+      if (parts.length === 3) {
+        if (parts[2].length === 4) return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        if (parts[0].length === 4) return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+      }
+    }
+    return '';
+  };
+
+  let count = 0;
+  let lastDate = '';
+  for (let r = headerRowIdx + 1; r < rawRows.length; r++) {
+    const row = rawRows[r];
+    if (!row || row.length === 0) continue;
+    const dParsed = parseExcelDateToYmd(row[colDate]);
+    if (dParsed) lastDate = dParsed;
+    if (lastDate && lastDate <= cutoffDateStr) {
+      count++;
+    }
+  }
+  return count;
+}
+
 function stageSelectedFile(file) {
   stagedUploadFile = file;
   showToast(`Reading "${file.name}"...`, 'info');
@@ -670,12 +732,71 @@ function stageSelectedFile(file) {
       if (dropSec) dropSec.classList.add('hidden');
       if (stageSec) stageSec.classList.remove('hidden');
 
+      // Tampilkan peringatan jika file mengandung baris pada periode yang sudah Cut-Off
+      const cutoffDateStr = siteCutoffInfo?.effectiveCutoffDate || '';
+      const skippedEst = countCutoffRowsInOdoo(rawRows, cutoffDateStr);
+      const oldWarn = document.getElementById('stagingCutoffWarningBox');
+      if (oldWarn) oldWarn.remove();
+
+      if (skippedEst > 0 && stageSec) {
+        const warnDiv = document.createElement('div');
+        warnDiv.id = 'stagingCutoffWarningBox';
+        warnDiv.className = 'p-3 bg-amber-50 border-2 border-amber-400 rounded-2xl text-xs text-amber-950 space-y-1';
+        warnDiv.innerHTML = `
+          <div class="font-black flex items-center gap-1.5 text-amber-900">
+            <i class="fa-solid fa-lock text-amber-600"></i>
+            <span>Proteksi Cut-Off Aktif (&le; ${formatDateIndo(cutoffDateStr)})</span>
+          </div>
+          <p class="leading-relaxed">
+            Terdeteksi <strong>${skippedEst} baris</strong> bertanggal periode tutup buku. Baris tersebut akan <strong>otomatis dilewati</strong> saat proses impor agar saldo bulan lalu tetap aman.
+          </p>
+        `;
+        stageSec.insertBefore(warnDiv, stageSec.lastElementChild);
+      }
+
     } catch (err) {
       showToast('Failed to read Excel file: ' + err.message, 'warning');
       resetUploadStaging();
     }
   };
   reader.readAsArrayBuffer(file);
+}
+
+/**
+ * Mengatur / mereset tanggal Cut-Off manual per Site (Khusus SUPERADMIN)
+ */
+async function updateSiteCutoffDate(newCutoffDate) {
+  const roleUpper = String(currentUser?.role || '').toUpperCase().trim();
+  if (!roleUpper.includes('SUPERADMIN')) {
+    showToast('Hanya SUPERADMIN yang berwenang mengubah kunci Cut-Off.', 'warning');
+    return null;
+  }
+
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'SET_CUTOFF_DATE',
+        site: currentSite,
+        cutoffDate: newCutoffDate || '',
+        userRole: currentUser?.role || '',
+        updatedBy: currentUser?.name || 'SUPERADMIN'
+      })
+    });
+    const json = await res.json();
+    if (json.status === 'SUCCESS') {
+      siteCutoffInfo = json.data || siteCutoffInfo;
+      if (typeof renderExecutiveCutoffStatus === 'function') renderExecutiveCutoffStatus();
+      showToast(json.message || 'Status Cut-Off berhasil diperbarui!', 'success');
+      return siteCutoffInfo;
+    } else {
+      throw new Error(json.message || 'Gagal memperbarui Cut-Off.');
+    }
+  } catch (err) {
+    showToast('Cut-Off Error: ' + err.message, 'warning');
+    return null;
+  }
 }
 
 async function executeOdooUpload() {
