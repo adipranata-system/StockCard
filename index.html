@@ -749,6 +749,36 @@
           </span>
         </div>
 
+        <!-- Bar Status & Kontrol Monthly Cut-Off Lock (Grace Period Tgl 1-2 & Override SUPERADMIN) -->
+        <div class="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-700 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="space-y-1 min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-xs font-black text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                <i class="fa-solid fa-lock text-amber-400"></i>
+                <span>Period Cut-Off Protection:</span>
+              </span>
+              <span id="execCutoffStatusBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 uppercase">
+                Syncing Cut-Off...
+              </span>
+            </div>
+            <p id="execCutoffStatusDesc" class="text-[11px] text-slate-300 leading-relaxed">
+              Menunggu sinkronisasi aturan tutup buku dari server...
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <input type="date" id="execManualCutoffInput" title="Manual Cut-Off Lock Date" class="bg-slate-800 border border-slate-600 focus:border-amber-400 rounded-xl px-2.5 py-1.5 text-xs font-bold text-white">
+            <button type="button" onclick="handleSaveManualCutoffFromUi(false)" class="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs rounded-xl transition-all flex items-center gap-1.5" title="Kunci transaksi hingga tanggal ini">
+              <i class="fa-solid fa-lock"></i>
+              <span>Set Manual Lock</span>
+            </button>
+            <button type="button" onclick="handleSaveManualCutoffFromUi(true)" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-bold text-xs rounded-xl transition-all flex items-center gap-1.5" title="Kembalikan ke aturan otomatis masa tenggang Tgl 1-2">
+              <i class="fa-solid fa-rotate-left"></i>
+              <span>Auto Mode (Tgl 1–2)</span>
+            </button>
+          </div>
+        </div>
+
         <!-- Baris Tombol Utama: Gemini AI & Print/Download PDF -->
         <div class="flex flex-wrap items-center gap-2.5">
           <button type="button" id="btnGenerateGeminiAi" onclick="generateExecutiveAiWithGemini()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-black text-xs sm:text-sm rounded-xl shadow-tactile-blue transition-all flex items-center gap-2">
@@ -1752,9 +1782,11 @@
   <!-- ============================================================== -->
   <!-- LOAD SEPARATED APPLICATION LOGIC ENGINES (v3.4)                -->
   <!-- ============================================================== -->
-  <script src="core.js?v=3.4"></script>
-  <script src="stock-card.js?v=3.4"></script>
-  <script src="old-core.js?v=3.4"></script>
-  <script src="executive-report.js?v=3.4"></script>
+  <!-- LOAD SEPARATED APPLICATION LOGIC ENGINES (v3.6)                -->
+  <!-- ============================================================== -->
+  <script src="core.js?v=3.6"></script>
+  <script src="stock-card.js?v=3.6"></script>
+  <script src="old-core.js?v=3.6"></script>
+  <script src="executive-report.js?v=3.6"></script>
 </body>
 </html>
