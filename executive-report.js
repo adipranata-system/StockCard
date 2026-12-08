@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * KTC STOCK CARD DIGITAL SYSTEM (v3.5 - Modular Architecture)
+ * KTC STOCK CARD DIGITAL SYSTEM (v3.6 - Modular Architecture)
  * MODULE 4: EXECUTIVE REPORT ENGINE (SUPERADMIN ONLY)
  * 
  * Fitur:
@@ -12,8 +12,9 @@
  * 6. Summary 5 Kelompok Baku + Indikator Kesehatan Stok (Active vs Non-Moving)
  * 7. Analisa Cost per Unit (Top 10 Unit ID & Rekap Jenis Unit dengan Model digabung koma)
  * 8. Rekap Penerimaan Barang (Ringkasan 4 Jalur Utama + Top 10 Sumber Terbesar)
- * 9. Analisa Pareto 80/20 + Top 10 Fast-Moving Items + Old Core SENT Only
- * 10. Mesin Cetak Mandiri 0-Detik A4 Landscape (Self-Contained Print CSS + Anti-Orphan Heading + Grand Total)
+ * 9. Analisa Pareto 80/20 + Top 10 Fast-Moving + Top 10 Slow/Non-Moving + Old Core SENT Only
+ * 10. Kontrol Status Cut-Off Lock (Grace Period Tgl 1-2 & Manual Override SUPERADMIN)
+ * 11. Mesin Cetak Mandiri 0-Detik A4 Landscape
  * ============================================================================
  */
 
@@ -45,9 +46,64 @@ function isFuelOrDieselItem(cleanPn, desc) {
 }
 
 /**
+ * Menampilkan status Cut-Off Lock aktif (Auto Grace Period Tgl 1-2 vs Manual Override)
+ */
+function renderExecutiveCutoffStatus() {
+  const badgeEl = document.getElementById('execCutoffStatusBadge');
+  const descEl = document.getElementById('execCutoffStatusDesc');
+  const dateInp = document.getElementById('execManualCutoffInput');
+  if (!badgeEl && !descEl) return;
+
+  if (!siteCutoffInfo) {
+    if (badgeEl) badgeEl.textContent = 'Syncing Cut-Off...';
+    if (descEl) descEl.textContent = 'Menunggu sinkronisasi aturan tutup buku dari server...';
+    return;
+  }
+
+  const effDate = siteCutoffInfo.effectiveCutoffDate || '-';
+  const isManual = siteCutoffInfo.mode === 'MANUAL_OVERRIDE';
+
+  if (badgeEl) {
+    if (isManual) {
+      badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-slate-950 uppercase';
+      badgeEl.textContent = `MANUAL LOCK <= ${formatDateIndo(effDate)}`;
+    } else {
+      badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 uppercase';
+      badgeEl.textContent = `AUTO LOCK <= ${formatDateIndo(effDate)}`;
+    }
+  }
+
+  if (descEl) {
+    const modeNote = isManual
+      ? `Kunci manual oleh ${siteCutoffInfo.updatedBy || 'SUPERADMIN'}.`
+      : (siteCutoffInfo.isGracePeriod
+          ? 'Masa tenggang Tgl 1–2 aktif (bulan lalu masih dapat diunggah).'
+          : 'Masa tenggang Tgl 1–2 selesai (bulan lalu otomatis terkunci).');
+    descEl.innerHTML = `Transaksi bertanggal <strong class="text-white">&le; ${formatDateIndo(effDate)}</strong> otomatis dilewati saat impor Odoo. <span class="text-slate-400">${modeNote}</span>`;
+  }
+
+  if (dateInp) {
+    dateInp.value = siteCutoffInfo.manualCutoffDate || effDate;
+  }
+}
+
+async function handleSaveManualCutoffFromUi(clearToAuto = false) {
+  const dateInp = document.getElementById('execManualCutoffInput');
+  const chosenDate = clearToAuto ? '' : (dateInp?.value || '').trim();
+  if (!clearToAuto && !chosenDate) {
+    showToast('Pilih tanggal Cut-Off terlebih dahulu!', 'warning');
+    return;
+  }
+  if (typeof updateSiteCutoffDate === 'function') {
+    await updateSiteCutoffDate(chosenDate);
+  }
+}
+
+/**
  * Mengembalikan tampilan area kertas laporan ke posisi Standby (sebelum Load Report Data diklik)
  */
 function resetExecutiveReportToStandby() {
+  renderExecutiveCutoffStatus();
   const container = document.getElementById('execPaperPreviewContainer');
   const statusEl = document.getElementById('execReportStatusText');
   if (statusEl) {
@@ -70,6 +126,7 @@ function resetExecutiveReportToStandby() {
  * Inisialisasi tanggal bawaan (Bulan berjalan) saat tab Executive Report dibuka
  */
 function initExecutiveReportDefaults() {
+  renderExecutiveCutoffStatus();
   const monthInp = document.getElementById('execQuickMonth');
   const fromInp = document.getElementById('execFromDate');
   const toInp = document.getElementById('execToDate');
@@ -1191,14 +1248,14 @@ function renderExecutiveReportPreview(data) {
           <thead>
             <tr class="bg-slate-200 text-slate-950 font-black uppercase">
               <th style="width:4%;" class="py-1.5 px-1 border border-slate-800 text-center">No</th>
-              <th style="width:9%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Tanggal</th>
-              <th style="width:5%;" class="py-1.5 px-1 border border-slate-800 text-center">Tipe</th>
-              <th style="width:14%;" class="py-1.5 px-1.5 border border-slate-800 text-left">No Dokumen</th>
+              <th style="width:9%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Date</th>
+              <th style="width:5%;" class="py-1.5 px-1 border border-slate-800 text-center">Type</th>
+              <th style="width:14%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Doc No.</th>
               <th style="width:13%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Part Number</th>
-              <th style="width:24%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Deskripsi</th>
-              <th style="width:12%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Alokasi / Sumber</th>
+              <th style="width:24%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Description</th>
+              <th style="width:12%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Allocation / Source</th>
               <th style="width:8%;" class="py-1.5 px-1 border border-slate-800 text-right">Qty</th>
-              <th style="width:11%;" class="py-1.5 px-1.5 border border-slate-800 text-right">Nilai (Rp)</th>
+              <th style="width:11%;" class="py-1.5 px-1.5 border border-slate-800 text-right">Value (IDR)</th>
             </tr>
           </thead>
           <tbody>
@@ -1258,8 +1315,8 @@ function renderExecutiveReportPreview(data) {
             <tr class="bg-slate-200 text-slate-950 font-black uppercase text-[9px]">
               <th style="width:3.5%;" class="py-1.5 px-1 border border-slate-800 text-center">No</th>
               <th style="width:12.5%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Part Number</th>
-              <th style="width:25%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Deskripsi Barang</th>
-              <th style="width:9%;" class="py-1.5 px-1 border border-slate-800 text-center">Kategori</th>
+              <th style="width:25%;" class="py-1.5 px-1.5 border border-slate-800 text-left">Description</th>
+              <th style="width:9%;" class="py-1.5 px-1 border border-slate-800 text-center">Category</th>
               <th style="width:5%;" class="py-1.5 px-1 border border-slate-800 text-center">UOM</th>
               <th style="width:11%;" class="py-1.5 px-1.5 border border-slate-800 text-right">Unit Cost</th>
               <th style="width:5%;" class="py-1.5 px-1 border border-slate-800 text-right">Beg</th>
@@ -1634,7 +1691,7 @@ function renderExecutiveReportPreview(data) {
                 <tr class="bg-slate-100 text-slate-950 font-black uppercase text-[8.5px]">
                   <th style="width:3%;" class="py-1 px-1 border border-slate-800 text-center">#</th>
                   <th style="width:9%;" class="py-1 px-1.5 border border-slate-800 text-left">Unit ID</th>
-                  <th style="width:16.5%;" class="py-1 px-1.5 border border-slate-800 text-left">Model / Jenis Unit</th>
+                  <th style="width:16.5%;" class="py-1 px-1.5 border border-slate-800 text-left">Model / Equipment Type</th>
                   <th style="width:11.5%;" class="py-1 px-1 border border-slate-800 text-right">Spare Part</th>
                   <th style="width:10.5%;" class="py-1 px-1 border border-slate-800 text-right">LOG</th>
                   <th style="width:10.5%;" class="py-1 px-1 border border-slate-800 text-right">Tyre</th>
@@ -1722,7 +1779,7 @@ function renderExecutiveReportPreview(data) {
         </div>
       </div>
 
-      <!-- BAB IV: ANALISA PARETO 80/20 & TOP 10 FAST-MOVING ITEMS -->
+      <!-- BAB IV: ANALISA PARETO 80/20, FAST-MOVING & SLOW/NON-MOVING STOCK -->
       <div class="mb-4">
         <div class="avoid-break">
           <div class="chapter-header-group">
