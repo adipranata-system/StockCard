@@ -562,53 +562,58 @@ async function loadExecutiveReportData() {
           }
 
           // 2. Akumulasi Analisa Cost per Unit & Jenis Unit (OUT)
+          // Pengecualian: Pengeluaran kategori LOG ke WORKSHOP tidak dimasukkan ke Bab III
           if (outQ > 0 && (catFilter === 'ALL' || meta.category === catFilter)) {
             const rawUnit = String(h.unit || 'GENERAL / NON-UNIT').trim().toUpperCase();
-            const eqInfo = equipMetaMap.get(rawUnit) || {
-              unitId: rawUnit,
-              model: rawUnit === '-' ? 'GENERAL WORKSHOP' : '-',
-              jenis: rawUnit === '-' ? 'WORKSHOP / GENERAL' : 'INFRASTRUCTURE / NON-UNIT'
-            };
+            const isWorkshopTarget = rawUnit === 'WORKSHOP' || rawUnit.startsWith('WORKSHOP ');
 
-            if (!unitCostMap.has(rawUnit)) {
-              unitCostMap.set(rawUnit, {
+            if (!(meta.category === 'LOG' && isWorkshopTarget)) {
+              const eqInfo = equipMetaMap.get(rawUnit) || {
                 unitId: rawUnit,
-                model: eqInfo.model,
-                jenis: eqInfo.jenis,
-                mrSet: new Set(),
-                sparePart: 0,
-                log: 0,
-                tyre: 0,
-                hoseFitting: 0,
-                others: 0,
-                totalCost: 0
-              });
-            }
-            const uObj = unitCostMap.get(rawUnit);
-            if (h.docNo && h.docNo !== '-') uObj.mrSet.add(h.docNo);
-            if (meta.category === 'SPARE PART') uObj.sparePart += txVal;
-            else if (meta.category === 'LOG') uObj.log += txVal;
-            else if (meta.category === 'TYRE') uObj.tyre += txVal;
-            else if (meta.category === 'HOSE & FITTING') uObj.hoseFitting += txVal;
-            else uObj.others += txVal;
-            uObj.totalCost += txVal;
+                model: rawUnit === '-' ? 'GENERAL WORKSHOP' : '-',
+                jenis: rawUnit === '-' ? 'WORKSHOP / GENERAL' : 'INFRASTRUCTURE / NON-UNIT'
+              };
 
-            // Kelompokkan berdasarkan Jenis Unit saja; Model digabung dengan koma
-            const jenisKey = eqInfo.jenis;
-            if (!unitTypeGroupMap.has(jenisKey)) {
-              unitTypeGroupMap.set(jenisKey, {
-                jenis: jenisKey,
-                modelSet: new Set(),
-                unitSet: new Set(),
-                totalCost: 0
-              });
+              if (!unitCostMap.has(rawUnit)) {
+                unitCostMap.set(rawUnit, {
+                  unitId: rawUnit,
+                  model: eqInfo.model,
+                  jenis: eqInfo.jenis,
+                  mrSet: new Set(),
+                  sparePart: 0,
+                  log: 0,
+                  tyre: 0,
+                  hoseFitting: 0,
+                  others: 0,
+                  totalCost: 0
+                });
+              }
+              const uObj = unitCostMap.get(rawUnit);
+              if (h.docNo && h.docNo !== '-') uObj.mrSet.add(h.docNo);
+              if (meta.category === 'SPARE PART') uObj.sparePart += txVal;
+              else if (meta.category === 'LOG') uObj.log += txVal;
+              else if (meta.category === 'TYRE') uObj.tyre += txVal;
+              else if (meta.category === 'HOSE & FITTING') uObj.hoseFitting += txVal;
+              else uObj.others += txVal;
+              uObj.totalCost += txVal;
+
+              // Kelompokkan berdasarkan Jenis Unit saja; Model digabung dengan koma
+              const jenisKey = eqInfo.jenis;
+              if (!unitTypeGroupMap.has(jenisKey)) {
+                unitTypeGroupMap.set(jenisKey, {
+                  jenis: jenisKey,
+                  modelSet: new Set(),
+                  unitSet: new Set(),
+                  totalCost: 0
+                });
+              }
+              const mObj = unitTypeGroupMap.get(jenisKey);
+              if (eqInfo.model && eqInfo.model !== '-') {
+                mObj.modelSet.add(eqInfo.model);
+              }
+              mObj.unitSet.add(rawUnit);
+              mObj.totalCost += txVal;
             }
-            const mObj = unitTypeGroupMap.get(jenisKey);
-            if (eqInfo.model && eqInfo.model !== '-') {
-              mObj.modelSet.add(eqInfo.model);
-            }
-            mObj.unitSet.add(rawUnit);
-            mObj.totalCost += txVal;
           }
 
           // 3. Catat ke Daily Transaction Ledger
@@ -1616,7 +1621,7 @@ function renderExecutiveReportPreview(data) {
           <h3 class="text-xs font-black uppercase tracking-wider bg-slate-900 text-white px-3 py-1.5 rounded-t-lg">
             BAB III. ANALISA COST PER UNIT (EQUIPMENT BREAKDOWN) &amp; REKAP SUMBER PENERIMAAN BARANG
           </h3>
-          ${renderChapterGuideBox('Memetakan unit alat berat/kendaraan mana yang menyerap biaya pemeliharaan terbesar (Bagian A &amp; B) serta asal pasokan barang masuk gudang dari SKHQ, transfer antar-site, retur unit, maupun vendor (Bagian C).')}
+          ${renderChapterGuideBox('Memetakan unit alat berat/kendaraan mana yang menyerap biaya pemeliharaan terbesar (Bagian A &amp; B) serta asal pasokan barang masuk gudang dari SKHQ, transfer antar-site, retur unit, maupun vendor (Bagian C). Catatan: Pengeluaran kategori LOG ke WORKSHOP tidak ditampilkan pada pemeringkatan unit di Bab III karena merupakan distribusi internal; rincian pemakaian pelumas detail per unit tercatat pada sistem LOG Dispense System (ekosistem dari AP Systems).')}
           ${formatCustomNarrativeHtml(customChapterNarratives.bab3)}
 
           <!-- Sub-Tabel A: Top 10 Unit ID Biaya Tertinggi per 5 Kelompok -->
