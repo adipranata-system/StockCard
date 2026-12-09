@@ -1198,7 +1198,7 @@ function openPrintManifestModalForSj(sjNumber) {
       tr.innerHTML = `
         <td class="py-1.5 px-1 border border-slate-800 text-center font-bold">${idx + 1}</td>
         <td class="py-1.5 px-1 border border-slate-800 text-center">
-          ${item.photoUrl ? `<img src="${item.photoUrl}" class="w-16 h-12 object-cover rounded mx-auto border border-slate-300 print-core-photo">` : `<span class="text-[9.5px] text-slate-400 font-bold">[No Photo]</span>`}
+          ${item.photoUrl ? `<img src="${item.photoUrl}" class="w-[135px] h-[100px] object-cover rounded mx-auto border border-slate-300 print-core-photo">` : `<span class="text-[9.5px] text-slate-400 font-bold">[No Photo]</span>`}
         </td>
         <td class="py-1.5 px-2 border border-slate-800 break-words">
           <div class="font-mono font-bold text-slate-950 text-[11px] leading-tight">${item.cleanPn || item.partNumber}</div>
@@ -1367,17 +1367,17 @@ function printManifestDocument() {
         .w-auto { width: auto; }
         .w-11 { width: 42px; }
         .object-contain { object-fit: contain; }
-        .print-core-photo, .w-16.h-12 { width: 64px; height: 48px; object-fit: cover; border-radius: 5px; border: 1px solid #cbd5e1; display: block; margin: 0 auto; }
+        .print-core-photo, .w-\\[135px\\].h-\\[100px\\] { width: 135px; height: 100px; object-fit: cover; border-radius: 5px; border: 1px solid #cbd5e1; display: block; margin: 0 auto; }
         
         /* Table Layout */
         table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+        .w-\\[3\\.5\\%\\] { width: 3.5%; }
+        .w-\\[24\\%\\] { width: 24%; }
+        .w-\\[26\\%\\] { width: 26%; }
+        .w-\\[6\\.5\\%\\] { width: 6.5%; }
+        .w-\\[18\\.5\\%\\] { width: 18.5%; }
         .w-\\[4\\.5\\%\\] { width: 4.5%; }
-        .w-\\[12\\%\\] { width: 12%; }
-        .w-\\[29\\.5\\%\\] { width: 29.5%; }
-        .w-\\[7\\.5\\%\\] { width: 7.5%; }
-        .w-\\[21\\.5\\%\\] { width: 21.5%; }
-        .w-\\[5\\.5\\%\\] { width: 5.5%; }
-        .w-\\[19\\.5\\%\\] { width: 19.5%; }
+        .w-\\[17\\%\\] { width: 17%; }
         .space-y-0\\.5 > * + * { margin-top: 2px; }
       </style>
     </head>
