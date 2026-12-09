@@ -511,6 +511,7 @@ async function loadExecutiveReportData() {
     // Inisialisasi Matriks Year-to-Date (Januari s.d. Bulan Laporan pada Tahun toDate)
     const ytdYear = parseInt(toDate.slice(0, 4), 10) || new Date().getFullYear();
     const ytdEndMonth = Math.min(12, Math.max(1, parseInt(toDate.slice(5, 7), 10) || 1));
+    let earliestTxYm = '';
     const ytdGroupMap = new Map();
     groupsOrder.forEach(g => {
       ytdGroupMap.set(g, {
@@ -746,6 +747,9 @@ async function loadExecutiveReportData() {
         history.forEach(h => {
           const hDate = String(h.date || '').trim();
           if (!/^\d{4}-\d{2}-\d{2}$/.test(hDate)) return;
+          const hYm = hDate.slice(0, 7);
+          if (!earliestTxYm || hYm < earliestTxYm) earliestTxYm = hYm;
+
           const inQ = parseFloat(h.inQty) || 0;
           const outQ = Math.abs(parseFloat(h.outQty) || 0);
           const netQ = inQ - outQ;
@@ -940,6 +944,18 @@ async function loadExecutiveReportData() {
     // Selaraskan persamaan akuntansi agregat (Beg + In - Out = End) agar bebas selisih pembulatan per baris
     totals.begValue = Math.max(0, totals.endValue - totals.inValue + totals.outValue);
 
+    // Tentukan indeks bulan pertama yang menampilkan Ending Stock Balance (1 bulan sebelum transaksi pertama)
+    let startBalanceMonthIdx = 0;
+    if (earliestTxYm) {
+      const eYear = parseInt(earliestTxYm.slice(0, 4), 10);
+      const eMonth = parseInt(earliestTxYm.slice(5, 7), 10);
+      if (eYear === ytdYear) {
+        startBalanceMonthIdx = Math.max(0, eMonth - 2);
+      } else if (eYear > ytdYear) {
+        startBalanceMonthIdx = ytdEndMonth;
+      }
+    }
+
     const defaultAiHtml = buildSmartRuleExecutiveSummary({
       site: currentSite,
       fromDate,
@@ -972,6 +988,7 @@ async function loadExecutiveReportData() {
       ytdData: {
         year: ytdYear,
         endMonth: ytdEndMonth,
+        startBalanceMonthIdx: startBalanceMonthIdx,
         rows: groupsOrder.map(g => ytdGroupMap.get(g))
       },
       totals: totals,
@@ -1443,6 +1460,7 @@ function renderExecutiveReportPreview(data) {
   if (executiveReportMode === 'MONTHLY_RECAP' && data.ytdData && Array.isArray(data.ytdData.rows)) {
     const monthShortLabels = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
     const mCount = data.ytdData.endMonth || 1;
+    const startBalIdx = Math.min(mCount - 1, Math.max(0, data.ytdData.startBalanceMonthIdx || 0));
     const activeMonthLabels = monthShortLabels.slice(0, mCount);
     const ytdRows = data.ytdData.rows;
 
@@ -1461,16 +1479,21 @@ function renderExecutiveReportPreview(data) {
       const colTotals = Array(mCount).fill(0);
       let grandTotalYtd = 0;
 
+      // Hitung jumlah bulan yang sudah aktif bertransaksi agar AVG / BLN akurat
+      ytdRows.forEach(r => {
+        (r[fieldKey] || []).forEach((v, mIdx) => { colTotals[mIdx] += v; });
+      });
+      const activeFlowMonths = Math.max(1, colTotals.filter(v => Math.abs(v) > 0).length);
+
       const bodyHtml = ytdRows.map((r, idx) => {
         const vals = r[fieldKey] || [];
         let rowYtd = 0;
-        const cells = vals.map((v, mIdx) => {
-          colTotals[mIdx] += v;
+        const cells = vals.map(v => {
           rowYtd += v;
           return `<td class="py-1 px-1 border border-slate-800 text-right font-mono whitespace-nowrap">${formatMillionIdr(v, true)}</td>`;
         }).join('');
         grandTotalYtd += rowYtd;
-        const rowAvg = rowYtd / Math.max(mCount, 1);
+        const rowAvg = rowYtd / activeFlowMonths;
 
         return `
           <tr class="border-b border-slate-400 text-[9.5px]">
@@ -1484,9 +1507,9 @@ function renderExecutiveReportPreview(data) {
       }).join('');
 
       const footCells = colTotals.map(v =>
-        `<td class="py-1.5 px-1 border border-slate-800 text-right whitespace-nowrap">${formatMillionIdr(v, false)}</td>`
+        `<td class="py-1.5 px-1 border border-slate-800 text-right whitespace-nowrap">${formatMillionIdr(v, true)}</td>`
       ).join('');
-      const grandAvg = grandTotalYtd / Math.max(mCount, 1);
+      const grandAvg = grandTotalYtd / activeFlowMonths;
 
       return `
         <div class="mt-2 avoid-break">
@@ -1517,20 +1540,23 @@ function renderExecutiveReportPreview(data) {
       `;
     };
 
-    // Sub-Tabel 3: Ending Stock Balance YTD + Perubahan MoM (Vs Bulan Sebelumnya)
+    // Sub-Tabel 3: Ending Stock Balance YTD (Kosong sebelum bulan baseline, tampil mulai baseline s.d. bulan laporan)
     const endColTotals = Array(mCount).fill(0);
     const endBodyHtml = ytdRows.map((r, idx) => {
       const vals = r.endByMonth || [];
       const cells = vals.map((v, mIdx) => {
+        if (mIdx < startBalIdx) {
+          return `<td class="py-1 px-1 border border-slate-800 text-center font-mono text-slate-400">-</td>`;
+        }
         endColTotals[mIdx] += v;
         const isLastCol = mIdx === mCount - 1;
         return `<td class="py-1 px-1 border border-slate-800 text-right font-mono ${isLastCol ? 'font-black bg-amber-50/70' : ''} whitespace-nowrap">${formatMillionIdr(v, false)}</td>`;
       }).join('');
 
       const curMonthVal = vals[mCount - 1] || 0;
-      const prevMonthVal = mCount >= 2 ? (vals[mCount - 2] || 0) : 0;
+      const prevMonthVal = (mCount >= 2 && (mCount - 2) >= startBalIdx) ? (vals[mCount - 2] || 0) : 0;
       let momHtml = '<span class="text-slate-400">-</span>';
-      if (mCount >= 2 && prevMonthVal > 0) {
+      if (prevMonthVal > 0) {
         const diffPct = ((curMonthVal - prevMonthVal) / prevMonthVal) * 100;
         const sign = diffPct > 0 ? '+' : '';
         const colorCls = diffPct > 0 ? 'text-amber-900' : (diffPct < 0 ? 'text-emerald-800' : 'text-slate-700');
@@ -1548,14 +1574,17 @@ function renderExecutiveReportPreview(data) {
     }).join('');
 
     const endFootCells = endColTotals.map((v, mIdx) => {
+      if (mIdx < startBalIdx) {
+        return `<td class="py-1.5 px-1 border border-slate-800 text-center text-slate-400">-</td>`;
+      }
       const isLastCol = mIdx === mCount - 1;
       return `<td class="py-1.5 px-1 border border-slate-800 text-right ${isLastCol ? 'text-amber-300' : ''} whitespace-nowrap">${formatMillionIdr(v, false)}</td>`;
     }).join('');
 
     const curTotalEnd = endColTotals[mCount - 1] || 0;
-    const prevTotalEnd = mCount >= 2 ? (endColTotals[mCount - 2] || 0) : 0;
+    const prevTotalEnd = (mCount >= 2 && (mCount - 2) >= startBalIdx) ? (endColTotals[mCount - 2] || 0) : 0;
     let totalMomStr = '-';
-    if (mCount >= 2 && prevTotalEnd > 0) {
+    if (prevTotalEnd > 0) {
       const totDiffPct = ((curTotalEnd - prevTotalEnd) / prevTotalEnd) * 100;
       totalMomStr = `${totDiffPct > 0 ? '+' : ''}${totDiffPct.toFixed(1)}%`;
     }
@@ -1592,7 +1621,7 @@ function renderExecutiveReportPreview(data) {
           <h3 class="text-xs font-black uppercase tracking-wider bg-slate-900 text-white px-3 py-1.5 rounded-t-lg">
             BAB II-B. TREN VALUASI TAHUN BERJALAN (YEAR-TO-DATE ${data.ytdData.year} — JANUARI S.D. ${activeMonthLabels[mCount - 1]})
           </h3>
-          ${renderChapterGuideBox('Menampilkan pergerakan bulanan nilai barang masuk (Incoming), biaya pemakaian (Outgoing), dan saldo akhir gudang (Ending Stock Balance) sepanjang tahun berjalan dalam satuan Juta Rupiah (Rp Juta) agar tren kenaikan maupun penurunan aset terlihat jelas.')}
+          ${renderChapterGuideBox('Menampilkan pergerakan bulanan nilai barang masuk (Incoming), biaya pemakaian (Outgoing), dan saldo akhir gudang (Ending Stock Balance) sepanjang tahun berjalan dalam satuan Juta Rupiah (Rp Juta). Saldo akhir mulai ditampilkan sejak bulan posisi awal pencatatan sistem.')}
         </div>
         ${buildFlowYtdTable(`1. INCOMING STOCK VALUE — YEAR-TO-DATE ${data.ytdData.year} (DALAM JUTA RUPIAH / IN MILLION IDR)`, 'bg-emerald-200 text-emerald-950', 'inByMonth', 'text-emerald-300')}
         ${buildFlowYtdTable(`2. OUTGOING COST VALUE — YEAR-TO-DATE ${data.ytdData.year} (DALAM JUTA RUPIAH / IN MILLION IDR)`, 'bg-rose-200 text-rose-950', 'outByMonth', 'text-rose-300')}
@@ -1839,6 +1868,67 @@ function renderExecutiveReportPreview(data) {
         </div>
       </div>
 
+      <!-- BAB II-A: SUMMARY STOCK BALANCE TOTAL WH & KESEHATAN STOK -->
+      <div class="mb-4 avoid-break">
+        <h3 class="text-xs font-black uppercase tracking-wider bg-slate-900 text-white px-3 py-1.5 rounded-t-lg">
+          BAB II-A. SUMMARY STOCK BALANCE TOTAL WH &amp; KESEHATAN STOK (5 KELOMPOK BAKU — IDR)
+        </h3>
+        ${renderChapterGuideBox('Menunjukkan posisi nilai rupiah persediaan berdasarkan 5 kelompok kategori baku serta perbandingan antara stok aktif bergerak dengan stok pasif (tidak ada mutasi pada periode ini).')}
+        ${formatCustomNarrativeHtml(customChapterNarratives.bab2)}
+        <table class="w-full table-fixed border-collapse border border-slate-800 text-xs">
+          <thead>
+            <tr class="bg-slate-200 text-slate-950 font-black uppercase text-[9.5px]">
+              <th style="width:4%;" class="py-1.5 px-1.5 border border-slate-800 text-center">No</th>
+              <th style="width:19%;" class="py-1.5 px-2 border border-slate-800 text-left">Category Group</th>
+              <th style="width:8%;" class="py-1.5 px-1.5 border border-slate-800 text-center">SKU Count</th>
+              <th style="width:15.5%;" class="py-1.5 px-2 border border-slate-800 text-right">Beginning Value</th>
+              <th style="width:15.5%;" class="py-1.5 px-2 border border-slate-800 text-right">Incoming Value (+)</th>
+              <th style="width:15.5%;" class="py-1.5 px-2 border border-slate-800 text-right">Outgoing Cost (-)</th>
+              <th style="width:16%;" class="py-1.5 px-2 border border-slate-800 text-right bg-amber-100">Ending Stock Value</th>
+              <th style="width:6.5%;" class="py-1.5 px-1.5 border border-slate-800 text-center">Share</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${summaryRowsHtml}
+          </tbody>
+          <tfoot>
+            <tr class="bg-slate-900 text-white font-mono font-black text-[10.5px]">
+              <td colspan="2" class="py-2 px-2 border border-slate-800 text-right uppercase">TOTAL INVENTORY VALUATION (${data.site})</td>
+              <td class="py-2 px-1.5 border border-slate-800 text-center">${data.totals.itemCount}</td>
+              <td class="py-2 px-2 border border-slate-800 text-right whitespace-nowrap">${formatRupiah(data.totals.begValue)}</td>
+              <td class="py-2 px-2 border border-slate-800 text-right text-emerald-300 whitespace-nowrap">${formatRupiah(data.totals.inValue)}</td>
+              <td class="py-2 px-2 border border-slate-800 text-right text-rose-300 whitespace-nowrap">${formatRupiah(data.totals.outValue)}</td>
+              <td class="py-2 px-2 border border-slate-800 text-right text-amber-300 whitespace-nowrap">${formatRupiah(data.totals.endValue)}</td>
+              <td class="py-2 px-1.5 border border-slate-800 text-center">100%</td>
+            </tr>
+          </tfoot>
+        </table>
+
+        <!-- Baris Indikator Kesehatan Stok (Active vs Non-Moving) -->
+        <div class="grid grid-cols-2 gap-2.5 mt-2 text-xs">
+          <div class="p-2 border border-emerald-700 bg-emerald-50/80 rounded-lg flex items-center justify-between">
+            <div>
+              <span class="font-black text-emerald-950 uppercase text-[9.5px] block">ACTIVE MOVING STOCK (BERGERAK PERIODE INI)</span>
+              <span class="text-[10px] text-slate-700">${data.stockHealth.activeSkuCount} SKU memiliki transaksi In/Out</span>
+            </div>
+            <div class="text-right font-mono">
+              <div class="font-black text-emerald-950">${formatRupiah(data.stockHealth.activeEndValue)}</div>
+              <div class="text-[10px] font-bold text-emerald-800">${activeStockPct}% dari Total Aset</div>
+            </div>
+          </div>
+          <div class="p-2 border border-amber-700 bg-amber-50/80 rounded-lg flex items-center justify-between">
+            <div>
+              <span class="font-black text-amber-950 uppercase text-[9.5px] block">NON-MOVING / PASSIVE STOCK (TANPA MUTASI)</span>
+              <span class="text-[10px] text-slate-700">${data.stockHealth.nonMovingSkuCount} SKU bersaldo namun tidak bergerak</span>
+            </div>
+            <div class="text-right font-mono">
+              <div class="font-black text-amber-950">${formatRupiah(data.stockHealth.nonMovingEndValue)}</div>
+              <div class="text-[10px] font-bold text-amber-800">${nonMovingStockPct}% dari Total Aset</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       ${ytdMonthlySectionHtml}
 
       <!-- BAB III: ANALISA COST PER UNIT & REKAP PENERIMAAN SUMBER BARANG -->
@@ -2045,7 +2135,7 @@ function renderExecutiveReportPreview(data) {
 
       <!-- BAB V: LAPORAN PENGIRIMAN OLD CORE KE SKHQ (HANYA SENT) & CATATAN LAPANGAN -->
       <div class="mb-3">
-        <div class="chapter-header-group">
+        <div class="chapter-header-group avoid-break">
           <h3 class="text-xs font-black uppercase tracking-wider bg-slate-900 text-white px-3 py-1.5 rounded-t-lg">
             BAB V. LAPORAN PENGIRIMAN OLD CORE KE SKHQ (STATUS: SENT ONLY) &amp; CATATAN LAPANGAN
           </h3>
