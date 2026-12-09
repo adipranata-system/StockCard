@@ -1206,7 +1206,7 @@ function openPrintManifestModalForSj(sjNumber) {
           <div class="text-[8.5px] text-slate-500 font-mono mt-0.5 whitespace-nowrap">ID Tag: ${item.id}</div>
         </td>
         <td class="py-1 px-1 border border-slate-800 text-center font-mono font-black text-[10.5px]">${item.unitId}</td>
-        <td class="py-1 px-1 border border-slate-800 text-center font-mono font-bold text-[9.5px] tracking-tight text-orange-950 bg-orange-50/50 whitespace-nowrap">${item.sjSkhq}</td>
+        <td class="py-1 px-1 border border-slate-800 text-center font-mono font-bold text-[9px] tracking-tight text-orange-950 bg-orange-50/50 whitespace-nowrap">${item.sjSkhq}</td>
         <td class="py-1 px-1 border border-slate-800 text-center font-black text-[10.5px]">${itemQty}</td>
         <td class="py-1 px-1.5 border border-slate-800 text-slate-700 text-[9.5px] leading-tight break-words">${item.condition}</td>
       `;
@@ -1246,11 +1246,11 @@ function printManifestDocument() {
     <head>
       <title>SPB_${currentViewingManifestSj || 'OLDCORE'}</title>
       <style>
-        @page { size: A4 portrait; margin: 0; }
+        @page { size: A4 portrait; margin: 9mm 9mm 8mm 9mm; }
         * { box-sizing: border-box; }
         body {
           margin: 0;
-          padding: 7mm 9mm;
+          padding: 0;
           background: #ffffff;
           color: #0f172a;
           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
