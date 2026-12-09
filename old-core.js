@@ -1196,19 +1196,19 @@ function openPrintManifestModalForSj(sjNumber) {
       const tr = document.createElement('tr');
       tr.className = 'border-b border-slate-800 text-slate-900';
       tr.innerHTML = `
-        <td class="py-1.5 px-1 border border-slate-800 text-center font-bold">${idx + 1}</td>
-        <td class="py-1.5 px-1 border border-slate-800 text-center">
-          ${item.photoUrl ? `<img src="${item.photoUrl}" class="w-[135px] h-[100px] object-cover rounded mx-auto border border-slate-300 print-core-photo">` : `<span class="text-[9.5px] text-slate-400 font-bold">[No Photo]</span>`}
+        <td class="py-1 px-1 border border-slate-800 text-center font-bold">${idx + 1}</td>
+        <td class="py-1 px-1 border border-slate-800 text-center">
+          ${item.photoUrl ? `<img src="${item.photoUrl}" class="w-[122px] h-[86px] object-cover rounded mx-auto border border-slate-300 print-core-photo">` : `<span class="text-[9.5px] text-slate-400 font-bold">[No Photo]</span>`}
         </td>
-        <td class="py-1.5 px-2 border border-slate-800 break-words">
-          <div class="font-mono font-bold text-slate-950 text-[11px] leading-tight">${item.cleanPn || item.partNumber}</div>
-          <div class="font-semibold text-slate-700 text-[10px] leading-tight mt-0.5">${item.partDescription}</div>
-          <div class="text-[9px] text-slate-500 font-mono mt-0.5">ID Tag: ${item.id}</div>
+        <td class="py-1 px-2 border border-slate-800 break-words">
+          <div class="font-mono font-bold text-slate-950 text-[10.5px] leading-tight">${item.cleanPn || item.partNumber}</div>
+          <div class="font-semibold text-slate-700 text-[9.5px] leading-tight mt-0.5">${item.partDescription}</div>
+          <div class="text-[8.5px] text-slate-500 font-mono mt-0.5 whitespace-nowrap">ID Tag: ${item.id}</div>
         </td>
-        <td class="py-1.5 px-1 border border-slate-800 text-center font-mono font-black text-[11px]">${item.unitId}</td>
-        <td class="py-1.5 px-1.5 border border-slate-800 text-center font-mono font-bold text-[10px] tracking-tight text-orange-950 bg-orange-50/50 break-words">${item.sjSkhq}</td>
-        <td class="py-1.5 px-1 border border-slate-800 text-center font-black text-[11px]">${itemQty}</td>
-        <td class="py-1.5 px-2 border border-slate-800 text-slate-700 text-[10px] leading-tight break-words">${item.condition}</td>
+        <td class="py-1 px-1 border border-slate-800 text-center font-mono font-black text-[10.5px]">${item.unitId}</td>
+        <td class="py-1 px-1 border border-slate-800 text-center font-mono font-bold text-[9.5px] tracking-tight text-orange-950 bg-orange-50/50 whitespace-nowrap">${item.sjSkhq}</td>
+        <td class="py-1 px-1 border border-slate-800 text-center font-black text-[10.5px]">${itemQty}</td>
+        <td class="py-1 px-1.5 border border-slate-800 text-slate-700 text-[9.5px] leading-tight break-words">${item.condition}</td>
       `;
       tbody.appendChild(tr);
     });
@@ -1250,7 +1250,7 @@ function printManifestDocument() {
         * { box-sizing: border-box; }
         body {
           margin: 0;
-          padding: 9mm 11mm;
+          padding: 7mm 9mm;
           background: #ffffff;
           color: #0f172a;
           font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
@@ -1290,25 +1290,25 @@ function printManifestDocument() {
         .rounded-lg { border-radius: 8px; }
         .rounded-xl { border-radius: 12px; }
         .rounded { border-radius: 4px; }
-        
-        .p-2\\.5 { padding: 9px; }
-        .p-3 { padding: 11px; }
-        .px-2\\.5 { padding-left: 10px; padding-right: 10px; }
-        .px-2 { padding-left: 8px; padding-right: 8px; }
-        .px-1\\.5 { padding-left: 6px; padding-right: 6px; }
-        .px-1 { padding-left: 4px; padding-right: 4px; }
-        .py-2 { padding-top: 7px; padding-bottom: 7px; }
-        .py-1\\.5 { padding-top: 5px; padding-bottom: 5px; }
-        .pb-2\\.5 { padding-bottom: 9px; }
+        .p-2\\.5 { padding: 7px; }
+        .p-3 { padding: 9px; }
+        .px-2\\.5 { padding-left: 8px; padding-right: 8px; }
+        .px-2 { padding-left: 6px; padding-right: 6px; }
+        .px-1\\.5 { padding-left: 5px; padding-right: 5px; }
+        .px-1 { padding-left: 3px; padding-right: 3px; }
+        .py-2 { padding-top: 5px; padding-bottom: 5px; }
+        .py-1\\.5 { padding-top: 4px; padding-bottom: 4px; }
+        .py-1 { padding-top: 3px; padding-bottom: 3px; }
+        .pb-2\\.5 { padding-bottom: 6px; }
         .pt-0\\.5 { padding-top: 2px; }
-        .pt-2 { padding-top: 7px; }
+        .pt-2 { padding-top: 5px; }
         .pl-1 { padding-left: 4px; }
-        .mb-3 { margin-bottom: 10px; }
-        .mb-3\\.5 { margin-bottom: 12px; }
-        .mt-0\\.5 { margin-top: 2px; }
-        .mt-1 { margin-top: 4px; }
-        .mt-3 { margin-top: 10px; }
-        .mt-9 { margin-top: 34px; }
+        .mb-3 { margin-bottom: 7px; }
+        .mb-3\\.5 { margin-bottom: 8px; }
+        .mt-0\\.5 { margin-top: 1.5px; }
+        .mt-1 { margin-top: 3px; }
+        .mt-3 { margin-top: 7px; }
+        .mt-9 { margin-top: 24px; }
         .mx-auto { margin-left: auto; margin-right: auto; }
         .w-11\\/12 { width: 91.666667%; }
         .w-full { width: 100%; }
@@ -1363,22 +1363,26 @@ function printManifestDocument() {
         .text-orange-950 { color: #431407; }
         
         /* Logo & Photo Evidence */
-        .h-11 { height: 42px; }
+        .h-11 { height: 38px; }
         .w-auto { width: auto; }
-        .w-11 { width: 42px; }
+        .w-11 { width: 38px; }
         .object-contain { object-fit: contain; }
-        .print-core-photo, .w-\\[135px\\].h-\\[100px\\] { width: 135px; height: 100px; object-fit: cover; border-radius: 5px; border: 1px solid #cbd5e1; display: block; margin: 0 auto; }
+        .print-core-photo, .w-\\[122px\\].h-\\[86px\\] { width: 122px; height: 86px; object-fit: cover; border-radius: 5px; border: 1px solid #cbd5e1; display: block; margin: 0 auto; }
         
-        /* Table Layout */
+        /* Table Layout & Page Break Protection */
         table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+        thead { display: table-header-group; }
+        tfoot { display: table-row-group; }
+        tr { break-inside: avoid; page-break-inside: avoid; }
+        .grid-cols-3 { break-inside: avoid; page-break-inside: avoid; }
         .w-\\[3\\.5\\%\\] { width: 3.5%; }
-        .w-\\[24\\%\\] { width: 24%; }
-        .w-\\[26\\%\\] { width: 26%; }
+        .w-\\[21\\%\\] { width: 21%; }
+        .w-\\[27\\.5\\%\\] { width: 27.5%; }
         .w-\\[6\\.5\\%\\] { width: 6.5%; }
-        .w-\\[18\\.5\\%\\] { width: 18.5%; }
+        .w-\\[20\\.5\\%\\] { width: 20.5%; }
         .w-\\[4\\.5\\%\\] { width: 4.5%; }
-        .w-\\[17\\%\\] { width: 17%; }
-        .space-y-0\\.5 > * + * { margin-top: 2px; }
+        .w-\\[16\\.5\\%\\] { width: 16.5%; }
+        .space-y-0\\.5 > * + * { margin-top: 1.5px; }
       </style>
     </head>
     <body>
