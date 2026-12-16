@@ -1158,31 +1158,31 @@
             >
           </div>
         </div>
-
-        <!-- Baris Chip Kata Kunci Consumable -->
-        <div class="pt-2 border-t border-slate-700/80 space-y-1.5">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="text-[11px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                <i class="fa-solid fa-filter"></i>
-                <span>Consumable Keywords (&ge; 2 Units):</span>
-              </span>
-              <span id="fmActiveKeywordCountBadge" class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-600 text-[10px] font-mono font-bold text-slate-200">
-                42 Keywords Active
-              </span>
-            </div>
-
-            <div class="flex items-center gap-1.5">
-              <button type="button" onclick="setAllFmKeywords(true)" class="px-2.5 py-0.5 rounded-md bg-slate-700 hover:bg-slate-600 text-emerald-300 font-bold text-[10.5px] transition-colors">
-                Select All
-              </button>
-              <button type="button" onclick="setAllFmKeywords(false)" class="px-2.5 py-0.5 rounded-md bg-slate-700 hover:bg-slate-600 text-rose-300 font-bold text-[10.5px] transition-colors">
-                Clear All
-              </button>
-            </div>
+      <!-- Panel Filter Praktis: 4 Kategori & Pencarian Opsional (1 Baris Ramping, Tersembunyi Saat Print) -->
+      <div class="px-4 sm:px-5 py-2.5 bg-slate-800/95 border-b border-slate-700 text-white no-print">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <!-- Filter 4 Kategori (Mengacu Master Part_Category Database) -->
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[11px] font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5 shrink-0">
+              <i class="fa-solid fa-layer-group"></i>
+              <span>Categories:</span>
+            </span>
+            <div id="fmCategoryChipsContainer" class="flex flex-wrap items-center gap-1.5"></div>
           </div>
 
-          <div id="fmKeywordChipsContainer" class="flex flex-wrap items-center gap-1 max-h-24 overflow-y-auto ledger-scroll pr-1"></div>
+          <!-- Kotak Pencarian / Filter Opsional -->
+          <div class="flex items-center gap-2 shrink-0">
+            <label for="fmExtraKeywordsInput" class="text-[11px] font-bold text-slate-300 whitespace-nowrap">
+              <i class="fa-solid fa-magnifying-glass text-amber-400 mr-1"></i>Filter Item:
+            </label>
+            <input 
+              type="text" 
+              id="fmExtraKeywordsInput" 
+              oninput="handleFmExtraKeywordsInput(this.value)" 
+              placeholder="Optional: PN or Description..." 
+              class="w-48 sm:w-64 bg-slate-900 border border-slate-600 focus:border-amber-400 rounded-lg px-2.5 py-1 text-xs font-semibold text-white placeholder-slate-500"
+            >
+          </div>
         </div>
       </div>
 
@@ -1933,9 +1933,11 @@
   <!-- ============================================================== -->
   <!-- LOAD SEPARATED APPLICATION LOGIC ENGINES (v4.0)                -->
   <!-- ============================================================== -->
-  <script src="core.js?v=4.0"></script>
-  <script src="stock-card.js?v=4.0"></script>
-  <script src="old-core.js?v=4.0"></script>
-  <script src="executive-report.js?v=4.0"></script>
+  <!-- LOAD SEPARATED APPLICATION LOGIC ENGINES (v4.1)                -->
+  <!-- ============================================================== -->
+  <script src="core.js?v=4.1"></script>
+  <script src="stock-card.js?v=4.1"></script>
+  <script src="old-core.js?v=4.1"></script>
+  <script src="executive-report.js?v=4.1"></script>
 </body>
 </html>
