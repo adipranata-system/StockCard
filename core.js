@@ -152,12 +152,15 @@ function applyUserSession(user) {
   const importBtn = document.getElementById('headerImportBtn');
   const tabSwitcher = document.getElementById('mainTabSwitcherContainer');
   const execTabBtn = document.getElementById('tabBtnExecutiveReport');
+  const fastMovingBtn = document.getElementById('btnFastMovingRestock');
+  const canViewFastMoving = !isViewer && (roleUpper === 'ADMIN' || isStrictSuperadmin);
 
   if (isViewer) {
     // Sembunyikan Tombol Import Odoo, Bilah Tab Switcher, dan Tab Executive Report
     if (importBtn) importBtn.classList.add('hidden');
     if (tabSwitcher) tabSwitcher.classList.add('hidden');
     if (execTabBtn) execTabBtn.classList.add('hidden');
+    if (fastMovingBtn) fastMovingBtn.classList.add('hidden');
 
     // Kunci tampilan ke Active Stock Card murni
     switchAppTab('new-part');
@@ -171,6 +174,15 @@ function applyUserSession(user) {
       }
     }
     if (tabSwitcher) tabSwitcher.classList.remove('hidden');
+
+    // Tombol Fast-Moving & Restock hanya tampil untuk ADMIN dan SUPERADMIN
+    if (fastMovingBtn) {
+      if (canViewFastMoving) {
+        fastMovingBtn.classList.remove('hidden');
+      } else {
+        fastMovingBtn.classList.add('hidden');
+      }
+    }
 
     // Tab Executive Report hanya muncul jika login sebagai SUPERADMIN
     if (execTabBtn) {
@@ -215,9 +227,11 @@ function executeLogout() {
   const importBtn = document.getElementById('headerImportBtn');
   const tabSwitcher = document.getElementById('mainTabSwitcherContainer');
   const execTabBtn = document.getElementById('tabBtnExecutiveReport');
+  const fastMovingBtn = document.getElementById('btnFastMovingRestock');
   if (importBtn) importBtn.classList.remove('hidden');
   if (tabSwitcher) tabSwitcher.classList.remove('hidden');
   if (execTabBtn) execTabBtn.classList.add('hidden');
+  if (fastMovingBtn) fastMovingBtn.classList.add('hidden');
   partValuationMetaMap = {};
   partValuationLoadedSite = null;
   lastExecutiveComputedData = null;
@@ -925,6 +939,7 @@ function setupKeyboardShortcuts() {
       if (typeof closePrintManifestModal === 'function') closePrintManifestModal();
       if (typeof closeExportOldCoreModal === 'function') closeExportOldCoreModal();
       if (typeof closeDailyCriticalReportModal === 'function') closeDailyCriticalReportModal();
+      if (typeof closeFastMovingRestockModal === 'function') closeFastMovingRestockModal();
       const outModal = document.getElementById('skhqOutstandingModal');
       if (outModal) outModal.classList.add('hidden');
       const sModal = document.getElementById('searchModal');
