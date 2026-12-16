@@ -1132,6 +1132,60 @@
         </div>
       </div>
 
+      <!-- Panel Filter Praktis: 4 Kategori & Kata Kunci Consumable (Tersembunyi Saat Print) -->
+      <div class="px-4 sm:px-5 py-3 bg-slate-800/95 border-b border-slate-700 text-white space-y-2.5 no-print">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <!-- Filter 4 Kategori -->
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[11px] font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5 shrink-0">
+              <i class="fa-solid fa-layer-group"></i>
+              <span>Categories:</span>
+            </span>
+            <div id="fmCategoryChipsContainer" class="flex flex-wrap items-center gap-1.5"></div>
+          </div>
+
+          <!-- Kotak Ketik Kata Kunci Tambahan -->
+          <div class="flex items-center gap-2 shrink-0">
+            <label for="fmExtraKeywordsInput" class="text-[11px] font-bold text-slate-300 whitespace-nowrap">
+              + Extra Keyword:
+            </label>
+            <input 
+              type="text" 
+              id="fmExtraKeywordsInput" 
+              oninput="handleFmExtraKeywordsInput(this.value)" 
+              placeholder="e.g. PATCH, REGULATOR, SOCKET..." 
+              class="w-48 sm:w-60 bg-slate-900 border border-slate-600 focus:border-amber-400 rounded-lg px-2.5 py-1 text-xs font-semibold text-white placeholder-slate-500"
+            >
+          </div>
+        </div>
+
+        <!-- Baris Chip Kata Kunci Consumable -->
+        <div class="pt-2 border-t border-slate-700/80 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <i class="fa-solid fa-filter"></i>
+                <span>Consumable Keywords (&ge; 2 Units):</span>
+              </span>
+              <span id="fmActiveKeywordCountBadge" class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-600 text-[10px] font-mono font-bold text-slate-200">
+                42 Keywords Active
+              </span>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="setAllFmKeywords(true)" class="px-2.5 py-0.5 rounded-md bg-slate-700 hover:bg-slate-600 text-emerald-300 font-bold text-[10.5px] transition-colors">
+                Select All
+              </button>
+              <button type="button" onclick="setAllFmKeywords(false)" class="px-2.5 py-0.5 rounded-md bg-slate-700 hover:bg-slate-600 text-rose-300 font-bold text-[10.5px] transition-colors">
+                Clear All
+              </button>
+            </div>
+          </div>
+
+          <div id="fmKeywordChipsContainer" class="flex flex-wrap items-center gap-1 max-h-24 overflow-y-auto ledger-scroll pr-1"></div>
+        </div>
+      </div>
+
       <!-- AREA DOKUMEN CETAK FAST-MOVING & RESTOCK (A4 LANDSCAPE) -->
       <div id="printableFastMovingRestockDocument" class="p-4 sm:p-6 overflow-y-auto ledger-scroll bg-white text-slate-900 font-sans flex-1">
         
@@ -1151,7 +1205,7 @@
 
           <div class="border-2 border-slate-900 rounded-lg px-3.5 py-2 bg-slate-50 text-right shrink-0">
             <div class="text-[11px] uppercase font-black text-blue-900 tracking-wider leading-tight">RESTOCK PLANNING ATTACHMENT</div>
-            <div class="text-[10px] uppercase font-bold text-slate-600">MIN. &ge; 3x MR &bull; NON-DIESEL &amp; NON-WS LOG</div>
+            <div class="text-[10px] uppercase font-bold text-slate-600">MIN. &ge; 3x MR &amp; &ge; 2 UNITS &bull; NON-DIESEL</div>
             <div id="fmRestockRangeBadge" class="text-xs font-mono font-black text-slate-950 mt-0.5 border-t border-slate-300 pt-0.5">
               Basis Avg: 3 Bulan Terakhir
             </div>
@@ -1181,7 +1235,7 @@
 
           <div class="mt-2 text-center space-y-0.5">
             <div class="text-[10px] text-slate-600 italic">
-              *Kriteria: Frekuensi pengambilan &ge; 3x MR (mengecualikan DIESEL &amp; distribusi internal LOG ke WORKSHOP). Suggested Order = pembulatan ke atas dari selisih target stok aman 1 bulan (Avg/Bln &minus; Current SOH).
+              *Kriteria: Frekuensi pengambilan &ge; 3x MR, dipakai oleh &ge; 2 Unit ID berbeda, serta sesuai filter kategori &amp; kata kunci consumable (mengecualikan DIESEL &amp; distribusi internal LOG ke WORKSHOP). Suggested Order = pembulatan ke atas dari selisih target stok aman 1 bulan (Avg/Bln &minus; Current SOH).
             </div>
             <div class="text-[10px] text-slate-700 font-semibold">
               System-generated document via <strong class="text-slate-950">Digital Stock Card System v3.0</strong> &bull; Designed &amp; Developed by <strong class="text-slate-950">Adi Pranata</strong>
@@ -1877,13 +1931,11 @@
   </div>
 
   <!-- ============================================================== -->
-  <!-- LOAD SEPARATED APPLICATION LOGIC ENGINES (v3.8)                -->
+  <!-- LOAD SEPARATED APPLICATION LOGIC ENGINES (v4.0)                -->
   <!-- ============================================================== -->
-  <!-- LOAD SEPARATED APPLICATION LOGIC ENGINES (v3.9)                -->
-  <!-- ============================================================== -->
-  <script src="core.js?v=3.9"></script>
-  <script src="stock-card.js?v=3.9"></script>
-  <script src="old-core.js?v=3.9"></script>
-  <script src="executive-report.js?v=3.9"></script>
+  <script src="core.js?v=4.0"></script>
+  <script src="stock-card.js?v=4.0"></script>
+  <script src="old-core.js?v=4.0"></script>
+  <script src="executive-report.js?v=4.0"></script>
 </body>
 </html>
