@@ -968,8 +968,7 @@ const FM_CONSUMABLE_KEYWORDS = [
   'GREASE', 'WIPER', 'TUBE'
 ];
 
-let fmSelectedCategories = new Set(FM_RESTOCK_CATEGORIES);
-let fmSelectedKeywords = new Set(FM_CONSUMABLE_KEYWORDS);
+let fmSelectedCategories = new Set(['SPARE PART']);
 let fmExtraKeywordsRaw = '';
 
 function isExcludedFuelItemForRestock(cleanPn, desc) {
@@ -987,7 +986,8 @@ function classifyPartCategoryForRestock(cleanPn, desc) {
     if (rawCat === 'LOG') return 'LOG';
     if (rawCat === 'TYRE') return 'TYRE';
     if (rawCat === 'HOSE & FITTING') return 'HOSE & FITTING';
-    return 'SPARE PART';
+    if (rawCat === 'SPARE PART') return 'SPARE PART';
+    return 'OTHERS';
   }
 
   const d = String(desc || '').toUpperCase();
@@ -1010,8 +1010,7 @@ function matchesConsumableKeyword(desc, keyword) {
 }
 
 function initFastMovingFilterPanel() {
-  fmSelectedCategories = new Set(FM_RESTOCK_CATEGORIES);
-  fmSelectedKeywords = new Set(FM_CONSUMABLE_KEYWORDS);
+  fmSelectedCategories = new Set(['SPARE PART']);
   fmExtraKeywordsRaw = '';
 
   const extraInp = document.getElementById('fmExtraKeywordsInput');
@@ -1022,8 +1021,6 @@ function initFastMovingFilterPanel() {
 
 function renderFastMovingFilterChips() {
   const catContainer = document.getElementById('fmCategoryChipsContainer');
-  const kwContainer = document.getElementById('fmKeywordChipsContainer');
-  const countBadge = document.getElementById('fmActiveKeywordCountBadge');
 
   if (catContainer) {
     catContainer.innerHTML = FM_RESTOCK_CATEGORIES.map(cat => {
@@ -1040,29 +1037,6 @@ function renderFastMovingFilterChips() {
       `;
     }).join('');
   }
-
-  if (kwContainer) {
-    kwContainer.innerHTML = FM_CONSUMABLE_KEYWORDS.map(kw => {
-      const isChecked = fmSelectedKeywords.has(kw);
-      const activeCls = isChecked
-        ? 'bg-amber-400/95 text-slate-950 border-amber-300 font-extrabold'
-        : 'bg-slate-800/90 text-slate-400 border-slate-700 font-semibold hover:text-slate-200';
-      return `
-        <button type="button" onclick="toggleFmKeywordChip('${kw}')" class="px-2 py-0.5 rounded-md border text-[10.5px] transition-all inline-flex items-center gap-1 ${activeCls}">
-          <span>${isChecked ? '✓' : '+'}</span>
-          <span>${kw}</span>
-        </button>
-      `;
-    }).join('');
-  }
-
-  if (countBadge) {
-    const extraCount = fmExtraKeywordsRaw
-      .split(',')
-      .map(s => s.trim())
-      .filter(Boolean).length;
-    countBadge.textContent = `${fmSelectedKeywords.size + extraCount} Keywords Active`;
-  }
 }
 
 function toggleFmCategoryChip(cat) {
@@ -1072,6 +1046,11 @@ function toggleFmCategoryChip(cat) {
     fmSelectedCategories.add(cat);
   }
   renderFastMovingFilterChips();
+  refreshFastMovingRestockPreview();
+}
+
+function handleFmExtraKeywordsInput(val) {
+  fmExtraKeywordsRaw = String(val || '');
   refreshFastMovingRestockPreview();
 }
 
@@ -1170,13 +1149,12 @@ function buildFastMovingRestockRows(periodCtx) {
   const ymIndexMap = new Map();
   periods.forEach((p, idx) => ymIndexMap.set(p.ym, idx));
 
-  const extraKeywords = fmExtraKeywordsRaw
+  const searchTerms = fmExtraKeywordsRaw
     .split(',')
     .map(k => k.trim().toUpperCase())
     .filter(Boolean);
-  const activeKeywordList = [...Array.from(fmSelectedKeywords), ...extraKeywords];
 
-  if (fmSelectedCategories.size === 0 || activeKeywordList.length === 0) {
+  if (fmSelectedCategories.size === 0) {
     return [];
   }
 
@@ -1184,6 +1162,7 @@ function buildFastMovingRestockRows(periodCtx) {
 
   masterStockData.forEach(part => {
     const cleanPn = String(part.cleanPn || part.partNumber || '').trim();
+    const pnUpper = cleanPn.toUpperCase();
     const desc = String(part.partDescription || '').trim();
     const descUpper = desc.toUpperCase();
     const binLoc = String(part.binLoc || '--').trim();
@@ -1193,13 +1172,22 @@ function buildFastMovingRestockRows(periodCtx) {
     // 1. Pengecualian Baku: DIESEL / Solar
     if (isExcludedFuelItemForRestock(cleanPn, desc)) return;
 
-    // 2. Filter 4 Kategori Aktif
+    // 2. Filter 4 Kategori Aktif (Mengacu pada Part_Category database)
     const itemCategory = classifyPartCategoryForRestock(cleanPn, desc);
     if (!fmSelectedCategories.has(itemCategory)) return;
 
-    // 3. Filter Kata Kunci Consumable
-    const matchesKeyword = activeKeywordList.some(kw => matchesConsumableKeyword(descUpper, kw));
-    if (!matchesKeyword) return;
+    // 3. Jika kategori SPARE PART, wajib lolos daftar kata kunci consumable internal
+    //    Jika kategori LOG / TYRE / HOSE & FITTING, tampilkan semua fast-moving tanpa filter keyword consumable
+    if (itemCategory === 'SPARE PART') {
+      const isConsumableSp = FM_CONSUMABLE_KEYWORDS.some(kw => matchesConsumableKeyword(descUpper, kw));
+      if (!isConsumableSp) return;
+    }
+
+    // 4. Filter pencarian opsional jika user mengetik kata kunci di kotak Search/Filter atas
+    if (searchTerms.length > 0) {
+      const matchesSearch = searchTerms.some(term => pnUpper.includes(term) || descUpper.includes(term));
+      if (!matchesSearch) return;
+    }
 
     const isLogItem = itemCategory === 'LOG';
     const outByPeriod = [0, 0, 0, 0];
@@ -1216,7 +1204,7 @@ function buildFastMovingRestockRows(periodCtx) {
       const ym = hDate.slice(0, 7);
       if (!ymIndexMap.has(ym)) return;
 
-      // 4. Pengecualian Baku: Pengeluaran LOG ke WORKSHOP
+      // 5. Pengecualian Baku: Pengeluaran LOG ke WORKSHOP
       const rawUnit = String(h.unit || '').trim().toUpperCase();
       const isWorkshopTarget = rawUnit === 'WORKSHOP' || rawUnit.startsWith('WORKSHOP ');
       if (isLogItem && isWorkshopTarget) return;
@@ -1230,15 +1218,15 @@ function buildFastMovingRestockRows(periodCtx) {
       }
     });
 
-    // 5. Syarat Minimal Fast-Moving: >= 3x transaksi MR & dipakai oleh >= 2 Unit ID berbeda
+    // 6. Syarat Minimal Fast-Moving: >= 3x transaksi MR & dipakai oleh >= 2 Unit ID berbeda
     if (totalFreqMr < 3) return;
     if (distinctUnits.size < 2) return;
 
-    // 6. Rata-rata dikunci dari 3 bulan penuh sebelumnya (dibagi activePrevDivisor: 2 atau 3)
+    // 7. Rata-rata dikunci dari 3 bulan penuh sebelumnya (dibagi activePrevDivisor: 2 atau 3)
     const prevThreeSum = outByPeriod[0] + outByPeriod[1] + outByPeriod[2];
     const avgPerMonth = prevThreeSum / activePrevDivisor;
 
-    // 7. Est. Coverage (dalam bulan) & Suggested Order (Target 1 bulan, dibulatkan ke atas)
+    // 8. Est. Coverage (dalam bulan) & Suggested Order (Target 1 bulan, dibulatkan ke atas)
     let estCoverage = 999999;
     if (avgPerMonth > 0) {
       estCoverage = currentSoh / avgPerMonth;
@@ -1285,7 +1273,7 @@ function refreshFastMovingRestockPreview() {
   renderFastMovingRestockTable(periodCtx, rows);
 }
 
-function openFastMovingRestockModal() {
+async function openFastMovingRestockModal() {
   const roleUpper = String(currentUser?.role || '').toUpperCase().trim();
   const isAllowed = roleUpper === 'ADMIN' || roleUpper.includes('SUPERADMIN');
   if (!isAllowed) {
@@ -1294,10 +1282,27 @@ function openFastMovingRestockModal() {
   }
 
   initFastMovingFilterPanel();
-  refreshFastMovingRestockPreview();
 
   const modal = document.getElementById('fastMovingRestockModal');
   if (modal) modal.classList.remove('hidden');
+
+  // Sinkronkan master Part_Category dari database terlebih dahulu agar pemilahan 4 kategori 100% akurat
+  if (typeof ensurePartValuationMetadataLoaded === 'function' &&
+      (partValuationLoadedSite !== currentSite || Object.keys(partValuationMetaMap || {}).length === 0)) {
+    const tbody = document.getElementById('fmRestockTableBody');
+    if (tbody) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="14" class="py-8 text-center text-slate-600 font-bold border border-slate-900">
+            <i class="fa-solid fa-spinner animate-spin text-cyan-600 mr-2"></i>Memuat master Part_Category dari database (Site ${currentSite})...
+          </td>
+        </tr>
+      `;
+    }
+    await ensurePartValuationMetadataLoaded();
+  }
+
+  refreshFastMovingRestockPreview();
 }
 
 function closeFastMovingRestockModal() {
