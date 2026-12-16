@@ -951,3 +951,467 @@ function printDailyCriticalReport() {
   `);
   printWindow.document.close();
 }
+
+/**
+ * ============================================================================
+ * 4. FAST-MOVING & RESTOCK REFERENCE REPORT (TOP 50 • ADMIN & SUPERADMIN)
+ * ============================================================================
+ */
+function isExcludedFuelItemForRestock(cleanPn, desc) {
+  const p = String(cleanPn || '').toUpperCase().trim();
+  const d = String(desc || '').toUpperCase().trim();
+  if (['DIESEL', 'SOLAR', 'HSD', 'BIOSOLAR', 'DEXLITE', 'FUEL-DIESEL'].includes(p)) return true;
+  if (/^(DIESEL|SOLAR|BIO\s*SOLAR|HIGH\s*SPEED\s*DIESEL)\b/.test(d)) return true;
+  return false;
+}
+
+function isLogLubricantItemForRestock(cleanPn, desc) {
+  const upPn = String(cleanPn || '').toUpperCase().trim();
+  if (typeof partValuationMetaMap === 'object' && partValuationMetaMap && partValuationMetaMap[upPn]) {
+    return partValuationMetaMap[upPn].category === 'LOG';
+  }
+  const d = String(desc || '').toUpperCase();
+  return /\b(OIL|GREASE|LUBRICANT|COOLANT|FLUID)\b/.test(d);
+}
+
+/**
+ * Menentukan 3 bulan penuh sebelumnya (M-3, M-2, M-1) + bulan berjalan (M0)
+ * serta menghitung pembagi bulan aktif (2 atau 3 bulan) sesuai isi database.
+ */
+function getFastMovingRestockPeriods() {
+  const monthNamesShort = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
+  const monthNamesFull = [
+    'JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI',
+    'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'
+  ];
+
+  const now = new Date();
+  let anchorYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  let earliestYm = '';
+
+  masterStockData.forEach(part => {
+    (part.history || []).forEach(h => {
+      const d = String(h.date || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+        const ym = d.slice(0, 7);
+        if (!earliestYm || ym < earliestYm) earliestYm = ym;
+        if (ym > anchorYm) anchorYm = ym;
+      }
+    });
+  });
+
+  const [ay, am] = anchorYm.split('-').map(Number);
+  const periods = [];
+  for (let offset = -3; offset <= 0; offset++) {
+    const dt = new Date(ay, (am - 1) + offset, 1);
+    const y = dt.getFullYear();
+    const mIdx = dt.getMonth();
+    const ym = `${y}-${String(mIdx + 1).padStart(2, '0')}`;
+    const isInDbRange = !earliestYm || ym >= earliestYm;
+    periods.push({
+      ym: ym,
+      shortLabel: offset === 0 ? `${monthNamesShort[mIdx]} (MTD)` : monthNamesShort[mIdx],
+      fullLabel: `${monthNamesFull[mIdx]} ${y}`,
+      isCurrentMonth: offset === 0,
+      isInDbRange: isInDbRange
+    });
+  }
+
+  // Hitung berapa bulan penuh dari [M-3, M-2, M-1] yang sudah tercatat di database (misal 2 atau 3 bulan)
+  const prevThree = periods.slice(0, 3);
+  const activePrevDivisor = Math.max(1, prevThree.filter(p => p.isInDbRange).length);
+
+  return {
+    periods: periods,
+    activePrevDivisor: activePrevDivisor,
+    currentMonthFullLabel: periods[3].fullLabel
+  };
+}
+
+/**
+ * Menyusun Top 50 Fast-Moving Items diurutkan dari Est. Coverage terendah
+ * Aturan Baku:
+ * - Kecualikan DIESEL / Solar & distribusi LOG ke WORKSHOP
+ * - Minimal >= 3x transaksi MR dalam 3 bulan terakhir + bulan berjalan
+ * - Avg/Bln dikunci dari 3 bulan penuh sebelumnya (dibagi 2 jika DB baru ada 2 bulan)
+ * - Suggested Order dibulatkan ke atas untuk target stok aman 1 bulan
+ */
+function buildFastMovingRestockRows(periodCtx) {
+  const { periods, activePrevDivisor } = periodCtx;
+  const ymIndexMap = new Map();
+  periods.forEach((p, idx) => ymIndexMap.set(p.ym, idx));
+
+  const candidates = [];
+
+  masterStockData.forEach(part => {
+    const cleanPn = String(part.cleanPn || part.partNumber || '').trim();
+    const desc = String(part.partDescription || '').trim();
+    const binLoc = String(part.binLoc || '--').trim();
+    const uom = String(part.uom || 'PC').trim();
+    const currentSoh = Math.max(0, parseFloat(part.stockBalance) || 0);
+
+    // 1. Pengecualian Baku: DIESEL / Solar
+    if (isExcludedFuelItemForRestock(cleanPn, desc)) return;
+
+    const isLogItem = isLogLubricantItemForRestock(cleanPn, desc);
+    const outByPeriod = [0, 0, 0, 0];
+    let totalFreqMr = 0;
+
+    (part.history || []).forEach(h => {
+      const outQ = Math.abs(parseFloat(h.outQty) || 0);
+      if (outQ <= 0) return;
+
+      const hDate = String(h.date || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(hDate)) return;
+
+      const ym = hDate.slice(0, 7);
+      if (!ymIndexMap.has(ym)) return;
+
+      // 2. Pengecualian Baku: Pengeluaran LOG ke WORKSHOP
+      const rawUnit = String(h.unit || '').trim().toUpperCase();
+      const isWorkshopTarget = rawUnit === 'WORKSHOP' || rawUnit.startsWith('WORKSHOP ');
+      if (isLogItem && isWorkshopTarget) return;
+
+      const pIdx = ymIndexMap.get(ym);
+      outByPeriod[pIdx] += outQ;
+      totalFreqMr += 1;
+    });
+
+    // 3. Syarat Minimal Fast-Moving: >= 3x transaksi MR dalam periode 3 bulan + MTD
+    if (totalFreqMr < 3) return;
+
+    // 4. Rata-rata dikunci dari 3 bulan penuh sebelumnya (dibagi activePrevDivisor: 2 atau 3)
+    const prevThreeSum = outByPeriod[0] + outByPeriod[1] + outByPeriod[2];
+    const avgPerMonth = prevThreeSum / activePrevDivisor;
+
+    // 5. Est. Coverage (dalam bulan) & Suggested Order (Target 1 bulan, dibulatkan ke atas)
+    let estCoverage = 999999;
+    if (avgPerMonth > 0) {
+      estCoverage = currentSoh / avgPerMonth;
+    } else if (currentSoh === 0) {
+      estCoverage = 0;
+    }
+
+    const rawNeed = Math.max(0, avgPerMonth - currentSoh);
+    const suggestedOrder = Math.ceil(rawNeed);
+
+    candidates.push({
+      cleanPn: cleanPn,
+      desc: desc,
+      binLoc: binLoc,
+      uom: uom,
+      outByPeriod: outByPeriod.map(v => Math.round(v * 100) / 100),
+      totalFreqMr: totalFreqMr,
+      avgPerMonth: avgPerMonth,
+      currentSoh: currentSoh,
+      estCoverage: estCoverage,
+      suggestedOrder: suggestedOrder
+    });
+  });
+
+  // Urutkan dari Est. Coverage terendah -> Avg/Bln tertinggi -> Freq MR tertinggi
+  candidates.sort((a, b) => {
+    if (Math.abs(a.estCoverage - b.estCoverage) > 0.0001) {
+      return a.estCoverage - b.estCoverage;
+    }
+    if (Math.abs(b.avgPerMonth - a.avgPerMonth) > 0.0001) {
+      return b.avgPerMonth - a.avgPerMonth;
+    }
+    return b.totalFreqMr - a.totalFreqMr;
+  });
+
+  return candidates.slice(0, 50);
+}
+
+function openFastMovingRestockModal() {
+  const roleUpper = String(currentUser?.role || '').toUpperCase().trim();
+  const isAllowed = roleUpper === 'ADMIN' || roleUpper.includes('SUPERADMIN');
+  if (!isAllowed) {
+    showToast('Fast-Moving & Restock Report is restricted to ADMIN & SUPERADMIN.', 'warning');
+    return;
+  }
+
+  const periodCtx = getFastMovingRestockPeriods();
+  const rows = buildFastMovingRestockRows(periodCtx);
+
+  renderFastMovingRestockHeader(periodCtx, rows.length);
+  renderFastMovingRestockTable(periodCtx, rows);
+
+  const modal = document.getElementById('fastMovingRestockModal');
+  if (modal) modal.classList.remove('hidden');
+}
+
+function closeFastMovingRestockModal() {
+  const modal = document.getElementById('fastMovingRestockModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function renderFastMovingRestockHeader(periodCtx, totalShown) {
+  const siteSub = document.getElementById('fmRestockSiteSubtitle');
+  const periodSub = document.getElementById('fmRestockPeriodSubtitle');
+  const badgeText = document.getElementById('fmRestockRangeBadge');
+  const printedByElem = document.getElementById('fmRestockPrintedBy');
+  const genAtElem = document.getElementById('fmRestockGeneratedAt');
+
+  if (siteSub) siteSub.textContent = `FAST-MOVING & RESTOCK REFERENCE — SITE : ${currentSite}`;
+  if (periodSub) {
+    periodSub.textContent = `PERIODE: ${periodCtx.currentMonthFullLabel} • TOP ${totalShown} PRIORITAS ORDER (SORTED BY LOWEST COVERAGE)`;
+  }
+  if (badgeText) {
+    const activePrevLabels = periodCtx.periods
+      .slice(0, 3)
+      .filter(p => p.isInDbRange)
+      .map(p => p.shortLabel)
+      .join(' - ');
+    badgeText.textContent = `Basis Avg: ${activePrevLabels} (${periodCtx.activePrevDivisor} Bln)`;
+  }
+
+  const userName = currentUser?.name || 'Adi Pranata';
+  const userRole = currentUser?.role || 'ADMIN';
+  if (printedByElem) {
+    printedByElem.textContent = `${userName} (${userRole}) — Site ${currentSite}`;
+  }
+
+  const now = new Date();
+  const printTimeStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} WIB`;
+  if (genAtElem) {
+    genAtElem.textContent = printTimeStr;
+  }
+}
+
+function renderFastMovingRestockTable(periodCtx, rows) {
+  const thead = document.getElementById('fmRestockTableHead');
+  const tbody = document.getElementById('fmRestockTableBody');
+  if (!thead || !tbody) return;
+
+  const pColsHtml = periodCtx.periods.map((p, idx) => {
+    const bgCls = idx === 3 ? 'bg-blue-100 text-blue-950' : 'bg-slate-100 text-slate-900';
+    return `<th style="width:5.5%;" class="py-1.5 px-1 border border-slate-900 text-center font-mono text-[9.5px] ${bgCls}">${p.shortLabel}</th>`;
+  }).join('');
+
+  thead.innerHTML = `
+    <tr class="bg-slate-200 text-slate-950 font-black uppercase text-[9.5px]">
+      <th rowspan="2" style="width:3.2%;" class="py-1.5 px-1 border border-slate-900 text-center">No</th>
+      <th rowspan="2" style="width:13.5%;" class="py-1.5 px-1.5 border border-slate-900 text-left">Part Number</th>
+      <th rowspan="2" style="width:24.8%;" class="py-1.5 px-1.5 border border-slate-900 text-left">Component Description</th>
+      <th rowspan="2" style="width:8.5%;" class="py-1.5 px-1 border border-slate-900 text-center">Bin Loc</th>
+      <th rowspan="2" style="width:4.5%;" class="py-1.5 px-1 border border-slate-900 text-center">UOM</th>
+      <th colspan="4" class="py-1 px-1 border border-slate-900 text-center bg-amber-100 text-slate-950 tracking-wider">OUTGOING QTY HISTORY</th>
+      <th rowspan="2" style="width:5.5%;" class="py-1.5 px-1 border border-slate-900 text-center">Freq (MR)</th>
+      <th rowspan="2" style="width:6.5%;" class="py-1.5 px-1 border border-slate-900 text-center bg-slate-100">Avg / Bln (${periodCtx.activePrevDivisor}M)</th>
+      <th rowspan="2" style="width:6.5%;" class="py-1.5 px-1 border border-slate-900 text-center bg-amber-50">Current SOH</th>
+      <th rowspan="2" style="width:7.5%;" class="py-1.5 px-1 border border-slate-900 text-center bg-rose-100 text-rose-950">Est. Coverage</th>
+      <th rowspan="2" style="width:8.0%;" class="py-1.5 px-1 border border-slate-900 text-center bg-emerald-100 text-emerald-950">Suggested Order (1M)</th>
+    </tr>
+    <tr>
+      ${pColsHtml}
+    </tr>
+  `;
+
+  if (rows.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="14" class="py-6 text-center text-slate-500 italic border border-slate-900">
+          Tidak ada item Fast-Moving (&ge; 3x MR) ditemukan pada periode ini.
+        </td>
+      </tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = rows.map((r, idx) => {
+    const monthCells = r.outByPeriod.map((val, pIdx) => {
+      const pMeta = periodCtx.periods[pIdx];
+      if (!pMeta.isInDbRange && val === 0) {
+        return `<td class="py-1 px-1 border border-slate-900 text-center font-mono text-slate-400">-</td>`;
+      }
+      const mtdBg = pIdx === 3 ? 'bg-blue-50/50 font-bold text-blue-950' : '';
+      return `<td class="py-1 px-1 border border-slate-900 text-center font-mono ${mtdBg}">${val > 0 ? val : '0'}</td>`;
+    }).join('');
+
+    const avgDisplay = r.avgPerMonth.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+    let covText = '-';
+    let covClass = 'bg-white text-slate-800';
+    if (r.estCoverage >= 999999) {
+      covText = '&infin;';
+      covClass = 'bg-slate-50 text-slate-500';
+    } else {
+      covText = `${r.estCoverage.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} Bln`;
+      if (r.currentSoh === 0 || r.estCoverage < 0.5) {
+        covClass = 'bg-rose-200 text-rose-950 font-black critical-cov-cell';
+      } else if (r.estCoverage < 1.0) {
+        covClass = 'bg-amber-200 text-amber-950 font-black warn-cov-cell';
+      } else {
+        covClass = 'bg-emerald-50 text-emerald-950 font-bold';
+      }
+    }
+
+    const sohClass = r.currentSoh === 0 ? 'text-rose-700 font-black bg-rose-50/60' : 'font-extrabold text-slate-950';
+    const orderClass = r.suggestedOrder > 0
+      ? 'bg-emerald-100/80 text-emerald-950 font-black order-active-cell'
+      : 'text-slate-400 font-mono';
+
+    return `
+      <tr class="border-b border-slate-900 text-[10px] text-slate-900">
+        <td class="py-1 px-1 border border-slate-900 text-center font-mono font-bold text-slate-600">${idx + 1}</td>
+        <td class="py-1 px-1.5 border border-slate-900 font-mono font-bold text-slate-950 break-words">${r.cleanPn}</td>
+        <td class="py-1 px-1.5 border border-slate-900 font-semibold text-slate-800 break-words">${r.desc}</td>
+        <td class="py-1 px-1 border border-slate-900 text-center font-mono font-bold text-[9.5px] break-words">${r.binLoc}</td>
+        <td class="py-1 px-1 border border-slate-900 text-center font-bold text-[9.5px]">${r.uom}</td>
+        ${monthCells}
+        <td class="py-1 px-1 border border-slate-900 text-center font-mono font-bold text-blue-900">${r.totalFreqMr}x</td>
+        <td class="py-1 px-1 border border-slate-900 text-center font-mono font-black bg-slate-50">${avgDisplay}</td>
+        <td class="py-1 px-1 border border-slate-900 text-center font-mono ${sohClass}">${r.currentSoh}</td>
+        <td class="py-1 px-1 border border-slate-900 text-center font-mono whitespace-nowrap ${covClass}">${covText}</td>
+        <td class="py-1 px-1 border border-slate-900 text-center font-mono whitespace-nowrap ${orderClass}">${r.suggestedOrder > 0 ? r.suggestedOrder + ' ' + r.uom : '-'}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function printFastMovingRestockReport() {
+  const element = document.getElementById('printableFastMovingRestockDocument');
+  if (!element) return;
+
+  const printWindow = window.open('', '_blank');
+  if (!printWindow) {
+    window.print();
+    return;
+  }
+
+  const todayTag = new Date().toISOString().split('T')[0];
+
+  printWindow.document.write(`
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>Fast_Moving_Restock_${currentSite}_${todayTag}</title>
+      <style>
+        @page { size: A4 landscape; margin: 6mm 7mm; }
+        * { box-sizing: border-box; }
+        body {
+          margin: 0;
+          padding: 0;
+          background: #ffffff;
+          color: #0f172a;
+          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+        .hidden { display: none !important; }
+        .flex { display: flex; }
+        .flex-col { flex-direction: column; }
+        .justify-between { justify-content: space-between; }
+        .items-start { align-items: flex-start; }
+        .items-center { align-items: center; }
+        .shrink-0 { flex-shrink: 0; }
+        .gap-2 { gap: 8px; }
+        .gap-3 { gap: 10px; }
+
+        .border-b-4 { border-bottom-width: 3px; }
+        .border-double { border-bottom-style: double; }
+        .border-2 { border: 1.5px solid #0f172a; }
+        .border { border: 1px solid #0f172a; }
+        .border-t-2 { border-top: 1.5px solid #0f172a; }
+        .border-slate-900 { border-color: #0f172a; }
+        .border-slate-800 { border-color: #1e293b; }
+        .border-slate-300 { border-color: #cbd5e1; }
+        .rounded-lg { border-radius: 6px; }
+        .rounded-xl { border-radius: 8px; }
+
+        .px-3\\.5 { padding-left: 9px; padding-right: 9px; }
+        .px-2 { padding-left: 5px; padding-right: 5px; }
+        .px-1\\.5 { padding-left: 4px; padding-right: 4px; }
+        .px-1 { padding-left: 2.5px; padding-right: 2.5px; }
+        .py-2 { padding-top: 4px; padding-bottom: 4px; }
+        .py-1\\.5 { padding-top: 3px; padding-bottom: 3px; }
+        .py-1 { padding-top: 2.2px; padding-bottom: 2.2px; }
+        .pb-2\\.5 { padding-bottom: 6px; }
+        .pt-0\\.5 { padding-top: 2px; }
+        .pt-2\\.5 { padding-top: 6px; }
+        .mb-3 { margin-bottom: 7px; }
+        .mt-0\\.5 { margin-top: 2px; }
+        .mt-2 { margin-top: 4px; }
+        .mt-3 { margin-top: 7px; }
+
+        .bg-white { background-color: #ffffff; }
+        .bg-slate-50 { background-color: #f8fafc; }
+        .bg-slate-100 { background-color: #f1f5f9; }
+        .bg-slate-200 { background-color: #e2e8f0; }
+        .bg-amber-50 { background-color: #fffbeb; }
+        .bg-amber-100 { background-color: #fef3c7; }
+        .bg-amber-200, .warn-cov-cell { background-color: #fde68a !important; color: #451a03 !important; }
+        .bg-blue-50\\/50 { background-color: #eff6ff; }
+        .bg-blue-100 { background-color: #dbeafe; }
+        .bg-rose-50\\/60 { background-color: #fff1f2; }
+        .bg-rose-100 { background-color: #ffe4e6; }
+        .bg-rose-200, .critical-cov-cell { background-color: #fecdd3 !important; color: #4c0519 !important; }
+        .bg-emerald-50 { background-color: #ecfdf5; }
+        .bg-emerald-100, .bg-emerald-100\\/80, .order-active-cell { background-color: #d1fae5 !important; color: #022c22 !important; }
+
+        .font-sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+        .font-mono { font-family: 'JetBrains Mono', 'Consolas', 'Courier New', monospace; }
+        .font-black { font-weight: 900; }
+        .font-extrabold { font-weight: 800; }
+        .font-bold { font-weight: 700; }
+        .font-semibold { font-weight: 600; }
+        .italic { font-style: italic; }
+        .uppercase { text-transform: uppercase; }
+        .text-left { text-align: left; }
+        .text-center { text-align: center; }
+        .text-right, .sm\\:text-right { text-align: right; }
+        .leading-tight { line-height: 1.18; }
+        .tracking-tight { letter-spacing: -0.02em; }
+        .tracking-wider { letter-spacing: 0.04em; }
+        .whitespace-nowrap { white-space: nowrap; }
+        .break-words { overflow-wrap: break-word; word-wrap: break-word; }
+
+        .text-lg, .sm\\:text-xl { font-size: 15.5px; }
+        .text-xs { font-size: 10px; }
+        .text-\\[11px\\] { font-size: 9.5px; }
+        .text-\\[10px\\] { font-size: 9px; }
+        .text-\\[9\\.5px\\] { font-size: 8.5px; }
+
+        .text-slate-950 { color: #020617; }
+        .text-slate-900 { color: #0f172a; }
+        .text-slate-800 { color: #1e293b; }
+        .text-slate-700 { color: #334155; }
+        .text-slate-600 { color: #475569; }
+        .text-slate-400 { color: #94a3b8; }
+        .text-blue-950, .text-blue-900 { color: #1e3a8a; }
+        .text-rose-950, .text-rose-700 { color: #881337; }
+        .text-emerald-950 { color: #022c22; }
+
+        .h-12 { height: 38px; }
+        .w-auto { width: auto; }
+        .object-contain { object-fit: contain; }
+        h1, p { margin: 0; }
+
+        table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+        thead { display: table-header-group; }
+        tr { break-inside: avoid; page-break-inside: avoid; }
+        .space-y-0\\.5 > * + * { margin-top: 2px; }
+        .mt-3.pt-2\\.5 { break-inside: avoid; page-break-inside: avoid; }
+        @media (min-width: 640px) {
+          .sm\\:flex-row { flex-direction: row; }
+          .sm\\:items-center { align-items: center; }
+        }
+      </style>
+    </head>
+    <body>
+      ${element.innerHTML}
+      <script>
+        window.onload = function() {
+          setTimeout(function() {
+            window.focus();
+            window.print();
+            window.close();
+          }, 220);
+        };
+      <\/script>
+    </body>
+    </html>
+  `);
+  printWindow.document.close();
+}
