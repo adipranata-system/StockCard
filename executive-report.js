@@ -1,4 +1,4 @@
-/**
+﻿/**
  * ============================================================================
  * KTC STOCK CARD DIGITAL SYSTEM (v3.6 - Modular Architecture)
  * MODULE 4: EXECUTIVE REPORT ENGINE (SUPERADMIN ONLY)
@@ -288,10 +288,19 @@ function applyExecDatePreset(preset) {
 /**
  * Konversi HTML ringkasan AI/Rule Engine menjadi teks poin bersih agar mudah diedit manual
  */
+function sanitizeAiHtml(htmlStr) {
+  let s = String(htmlStr || '');
+  s = s.replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '');
+  s = s.replace(/<style[\s\S]*?>[\s\S]*?<\/style>/gi, '');
+  s = s.replace(/\son\w+\s*=\s*(['"]).*?\1/gi, '');
+  s = s.replace(/javascript\s*:/gi, '');
+  return s;
+}
+
 function convertHtmlSummaryToEditableText(htmlStr) {
   if (!htmlStr) return '';
   const tmp = document.createElement('div');
-  tmp.innerHTML = htmlStr;
+  tmp.innerHTML = sanitizeAiHtml(htmlStr);
   const items = tmp.querySelectorAll('li');
   if (items.length > 0) {
     return Array.from(items)
@@ -383,7 +392,7 @@ async function ensurePartValuationMetadataLoaded() {
   }
 
   try {
-    const res = await fetch(`${API_URL}?action=GET_PART_VALUATION_META&site=${currentSite}`);
+    const res = await fetch(`${API_URL}?action=GET_PART_VALUATION_META&site=${encodeURIComponent(currentSite)}&token=${encodeURIComponent(getSessionToken())}`);
     const json = await res.json();
     if (json.status === 'SUCCESS' && json.data && typeof json.data === 'object') {
       partValuationMetaMap = json.data;
@@ -474,6 +483,7 @@ async function loadExecutiveReportData() {
   await new Promise(resolve => setTimeout(resolve, 40));
 
   try {
+    if (typeof ensureAllPartHistoriesLoaded === 'function') await ensureAllPartHistoriesLoaded();
     const metaStatus = await ensurePartValuationMetadataLoaded();
 
     // Peta Master Equipment (Unit ID -> Model & Jenis)
@@ -1031,7 +1041,7 @@ async function loadExecutiveReportData() {
   } catch (err) {
     console.error('Error loading executive report:', err);
     if (statusEl) {
-      statusEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-rose-400 mr-1.5"></i>Failed to compute report: ${err.message}`;
+      statusEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-rose-400 mr-1.5"></i>Failed to compute report: ${escapeHtml(err.message)}`;
     }
     showToast('Failed to load Executive Report: ' + err.message, 'warning');
   } finally {
@@ -1151,6 +1161,7 @@ async function generateExecutiveAiWithGemini() {
       signal: controller.signal,
       body: JSON.stringify({
         action: 'GENERATE_EXECUTIVE_AI',
+        sessionToken: getSessionToken(),
         site: d.site,
         summaryPayload: compactPayload
       })
@@ -1159,7 +1170,7 @@ async function generateExecutiveAiWithGemini() {
 
     const json = await res.json();
     if (json.status === 'SUCCESS' && json.data && json.data.analysisHtml) {
-      d.aiHtml = json.data.analysisHtml;
+      d.aiHtml = sanitizeAiHtml(json.data.analysisHtml);
       d.aiEngineLabel = json.data.source || 'GEMINI_AI';
 
       const bab1Textarea = document.getElementById('execCustomBab1');
@@ -2410,3 +2421,5 @@ function printExecutiveReportA4Landscape() {
   `);
   printWindow.document.close();
 }
+
+

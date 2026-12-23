@@ -1,4 +1,4 @@
-/**
+﻿/**
  * ============================================================================
  * KTC STOCK CARD DIGITAL SYSTEM (v3.2 - Modular Architecture)
  * MODULE 3: REGISTER OLD CORE, CSV EXPORT, WEBRTC CAMERA, & SPB SKHQ MANIFEST
@@ -119,6 +119,158 @@ function isConsumableOrNonCore(partNumber, description, uom) {
   return false;
 }
 
+// ============================================================================
+// OFFLINE DRAFT QUEUE (INDEXEDDB) UNTUK INPUT OLD CORE SAAT SINYAL TERPUTUS
+// ============================================================================
+const KTC_OFFLINE_DB = 'ktc_offline_db';
+const KTC_OFFLINE_STORE = 'old_core_drafts';
+
+function openOfflineDraftDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) {
+      reject(new Error('IndexedDB tidak didukung browser ini.'));
+      return;
+    }
+    const req = indexedDB.open(KTC_OFFLINE_DB, 1);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains(KTC_OFFLINE_STORE)) {
+        db.createObjectStore(KTC_OFFLINE_STORE, { keyPath: 'draftId' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveOldCoreDraftOffline(site, record) {
+  const db = await openOfflineDraftDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(KTC_OFFLINE_STORE, 'readwrite');
+    tx.objectStore(KTC_OFFLINE_STORE).put({
+      draftId: record.id,
+      site: site,
+      record: record,
+      savedAt: new Date().toISOString()
+    });
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function getAllOldCoreDrafts() {
+  try {
+    const db = await openOfflineDraftDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(KTC_OFFLINE_STORE, 'readonly');
+      const req = tx.objectStore(KTC_OFFLINE_STORE).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+  } catch (e) {
+    return [];
+  }
+}
+
+async function deleteOldCoreDraft(draftId) {
+  const db = await openOfflineDraftDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(KTC_OFFLINE_STORE, 'readwrite');
+    tx.objectStore(KTC_OFFLINE_STORE).delete(draftId);
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function renderOfflineOldCoreBanner() {
+  const view = document.getElementById('viewOldCore');
+  if (!view) return;
+  let banner = document.getElementById('oldCoreOfflineBanner');
+  const drafts = await getAllOldCoreDrafts();
+
+  if (!drafts.length) {
+    if (banner) banner.remove();
+    return;
+  }
+
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'oldCoreOfflineBanner';
+    banner.className = 'mb-4 p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-400 text-amber-950 flex flex-wrap items-center justify-between gap-3 shadow-sm';
+    view.insertBefore(banner, view.firstChild);
+  }
+
+  const onlineBadge = navigator.onLine
+    ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-black">Online</span>'
+    : '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-black">Offline</span>';
+
+  banner.innerHTML = `
+    <div class="flex items-center gap-2.5 text-xs sm:text-sm font-bold">
+      <i class="fa-solid fa-cloud-arrow-up text-amber-600 text-lg"></i>
+      <div>
+        <span>Terdapat <strong>${drafts.length} draft Old Core offline</strong> menunggu sinkronisasi</span>
+        ${onlineBadge}
+      </div>
+    </div>
+    <button type="button" onclick="syncOfflineOldCoreDrafts()" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black shadow transition-all">
+      <i class="fa-solid fa-rotate mr-1"></i> Sinkronkan Sekarang
+    </button>
+  `;
+}
+
+let isSyncingOfflineDrafts = false;
+async function syncOfflineOldCoreDrafts() {
+  if (isSyncingOfflineDrafts || !navigator.onLine) return;
+  const drafts = await getAllOldCoreDrafts();
+  if (!drafts.length) {
+    await renderOfflineOldCoreBanner();
+    return;
+  }
+
+  isSyncingOfflineDrafts = true;
+  let syncedCount = 0;
+  try {
+    for (const d of drafts) {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'SAVE_OLD_CORE',
+          sessionToken: getSessionToken(),
+          site: d.site || currentSite,
+          record: d.record
+        })
+      });
+      const resJson = await res.json();
+      if (resJson.status === 'SUCCESS') {
+        await deleteOldCoreDraft(d.draftId);
+        syncedCount++;
+      } else {
+        handleAuthErrorIfNeeded(resJson.message);
+      }
+    }
+    if (syncedCount > 0) {
+      showToast(`${syncedCount} draft Old Core offline berhasil disinkronkan!`, 'success');
+      if (typeof fetchSiteData === 'function') fetchSiteData(currentSite, true);
+    }
+  } catch (err) {
+    console.warn('Gagal sync draft offline:', err);
+  } finally {
+    isSyncingOfflineDrafts = false;
+    await renderOfflineOldCoreBanner();
+  }
+}
+
+window.addEventListener('online', () => {
+  syncOfflineOldCoreDrafts();
+});
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => {
+    renderOfflineOldCoreBanner();
+    if (navigator.onLine) syncOfflineOldCoreDrafts();
+  }, 1500);
+});
+
 function calculateSkhqPendingList() {
   const receivedQtyMap = new Map();
   oldCoreRegisterData.forEach(c => {
@@ -128,32 +280,56 @@ function calculateSkhqPendingList() {
 
   skhqPendingList = [];
 
-  masterStockData.forEach(p => {
-    (p.history || []).forEach(h => {
-      if (h.inQty > 0 && (h.docNo.includes('SPB') || h.docNo.includes('SKHQ') || h.docNo.includes('SJ'))) {
-        const key = `${h.docNo}_${p.cleanPn}`.toUpperCase();
-
-        if (isConsumableOrNonCore(p.cleanPn, p.partDescription, p.uom)) {
-          return;
-        }
-
-        const alreadyReceived = receivedQtyMap.get(key) || 0;
-        const remainingQuota = Math.max(0, h.inQty - alreadyReceived);
-
-        if (remainingQuota > 0) {
-          skhqPendingList.push({
-            sjSkhq: h.docNo,
-            date: h.date,
-            partNumber: p.cleanPn,
-            partDescription: p.partDescription,
-            unitAssigned: (h.unit && !h.unit.toUpperCase().startsWith('WAREHOUSE') && h.unit !== '-') ? h.unit : '',
-            qtyIncoming: h.inQty,
-            remainingQuota: remainingQuota
-          });
-        }
+  if (Array.isArray(skhqIncomingDocsCache) && skhqIncomingDocsCache.length > 0) {
+    const partMap = new Map();
+    masterStockData.forEach(p => partMap.set(String(p.cleanPn || p.partNumber).toUpperCase(), p));
+    skhqIncomingDocsCache.forEach(doc => {
+      const p = partMap.get(String(doc.cleanPn || '').toUpperCase());
+      if (!p) return;
+      if (isConsumableOrNonCore(p.cleanPn, p.partDescription, p.uom)) return;
+      const key = `${doc.docNo}_${p.cleanPn}`.toUpperCase();
+      const alreadyReceived = receivedQtyMap.get(key) || 0;
+      const remainingQuota = Math.max(0, doc.inQty - alreadyReceived);
+      if (remainingQuota > 0) {
+        skhqPendingList.push({
+          sjSkhq: doc.docNo,
+          date: doc.date,
+          partNumber: p.cleanPn,
+          partDescription: p.partDescription,
+          unitAssigned: '',
+          qtyIncoming: doc.inQty,
+          remainingQuota: remainingQuota
+        });
       }
     });
-  });
+  } else {
+    masterStockData.forEach(p => {
+      (p.history || []).forEach(h => {
+        if (h.inQty > 0 && (h.docNo.includes('SPB') || h.docNo.includes('SKHQ') || h.docNo.includes('SJ'))) {
+          const key = `${h.docNo}_${p.cleanPn}`.toUpperCase();
+
+          if (isConsumableOrNonCore(p.cleanPn, p.partDescription, p.uom)) {
+            return;
+          }
+
+          const alreadyReceived = receivedQtyMap.get(key) || 0;
+          const remainingQuota = Math.max(0, h.inQty - alreadyReceived);
+
+          if (remainingQuota > 0) {
+            skhqPendingList.push({
+              sjSkhq: h.docNo,
+              date: h.date,
+              partNumber: p.cleanPn,
+              partDescription: p.partDescription,
+              unitAssigned: (h.unit && !h.unit.toUpperCase().startsWith('WAREHOUSE') && h.unit !== '-') ? h.unit : '',
+              qtyIncoming: h.inQty,
+              remainingQuota: remainingQuota
+            });
+          }
+        }
+      });
+    });
+  }
 }
 
 /**
@@ -185,15 +361,15 @@ function renderOldCoreTable() {
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2 flex-wrap">
-                <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-mono text-xs font-black">UNIT ${row.unitId}</span>
-                <span class="font-mono text-xs font-bold text-orange-950 bg-amber-100 px-2 py-0.5 rounded-lg border border-amber-300">Ex ${row.sjSkhq}</span>
+                <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-mono text-xs font-black">UNIT ${escapeHtml(row.unitId)}</span>
+                <span class="font-mono text-xs font-bold text-orange-950 bg-amber-100 px-2 py-0.5 rounded-lg border border-amber-300">Ex ${escapeHtml(row.sjSkhq)}</span>
               </div>
-              <div class="font-mono font-black text-base text-slate-950 mt-1">${row.cleanPn || row.partNumber}</div>
-              <div class="text-xs sm:text-sm font-bold text-slate-700 leading-snug">${row.partDescription}</div>
-              <div class="text-xs text-slate-500 font-medium mt-1"><i class="fa-solid fa-wrench text-orange-500 mr-1"></i>${row.condition}</div>
+              <div class="font-mono font-black text-base text-slate-950 mt-1">${escapeHtml(row.cleanPn || row.partNumber)}</div>
+              <div class="text-xs sm:text-sm font-bold text-slate-700 leading-snug">${escapeHtml(row.partDescription)}</div>
+              <div class="text-xs text-slate-500 font-medium mt-1"><i class="fa-solid fa-wrench text-orange-500 mr-1"></i>${escapeHtml(row.condition)}</div>
             </div>
             ${row.photoUrl ? `
-              <img src="${row.photoUrl}" onclick="previewItemPhoto('${row.id}')" class="w-16 h-16 object-cover rounded-2xl border-2 border-slate-300 shadow-sm shrink-0 cursor-pointer hover:scale-105 transition-transform" title="Tap to zoom">
+              <img src="${escapeHtml(safeImageUrl(row.photoUrl))}" onclick="previewItemPhoto('${row.id}')" class="w-16 h-16 object-cover rounded-2xl border-2 border-slate-300 shadow-sm shrink-0 cursor-pointer hover:scale-105 transition-transform" title="Tap to zoom">
             ` : `
               <div class="w-16 h-16 rounded-2xl bg-slate-100 border-2 border-dashed border-slate-300 flex flex-col items-center justify-center text-[10px] text-slate-400 font-bold shrink-0">
                 <i class="fa-solid fa-camera text-base mb-0.5"></i>
@@ -211,8 +387,8 @@ function renderOldCoreTable() {
                   <i class="fa-solid fa-truck-ramp-box"></i> Dispatch (SPB)
                 </button>
               ` : `
-                <button onclick="openPrintManifestModalForSj('${row.sjSiteNumber}')" class="px-3 py-1.5 bg-blue-50 text-blue-900 font-mono font-black rounded-xl border border-blue-300 text-xs">
-                  <i class="fa-solid fa-print mr-1"></i> ${row.sjSiteNumber}
+                <button onclick="openPrintManifestModalForSj('${escapeHtml(row.sjSiteNumber)}')" class="px-3 py-1.5 bg-blue-50 text-blue-900 font-mono font-black rounded-xl border border-blue-300 text-xs">
+                  <i class="fa-solid fa-print mr-1"></i> ${escapeHtml(row.sjSiteNumber)}
                 </button>
               `}
             </div>
@@ -238,19 +414,19 @@ function renderOldCoreTable() {
       tr.innerHTML = `
         <td class="py-3 px-3 text-center font-mono font-bold text-slate-500 border-r border-orange-200">${idx + 1}</td>
         <td class="py-3 px-3 font-mono text-xs whitespace-nowrap border-r border-orange-200">${formatDateIndo(row.date)}</td>
-        <td class="py-3 px-3 font-mono font-black text-slate-950 border-r border-orange-200">${row.cleanPn || row.partNumber}</td>
+        <td class="py-3 px-3 font-mono font-black text-slate-950 border-r border-orange-200">${escapeHtml(row.cleanPn || row.partNumber)}</td>
         <td class="py-3 px-3 font-semibold text-slate-800 border-r border-orange-200">
-          <div>${row.partDescription}</div>
-          <div class="text-[11px] text-slate-500 mt-0.5"><i class="fa-solid fa-wrench text-orange-500 mr-1"></i>${row.condition}</div>
+          <div>${escapeHtml(row.partDescription)}</div>
+          <div class="text-[11px] text-slate-500 mt-0.5"><i class="fa-solid fa-wrench text-orange-500 mr-1"></i>${escapeHtml(row.condition)}</div>
         </td>
-        <td class="py-3 px-3 text-center font-mono font-black border-r border-orange-200"><span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-900">${row.unitId}</span></td>
-        <td class="py-3 px-3 font-mono text-xs text-orange-950 border-r border-orange-200">${row.sjSkhq}</td>
+        <td class="py-3 px-3 text-center font-mono font-black border-r border-orange-200"><span class="px-2 py-0.5 rounded bg-slate-100 border border-slate-300 text-slate-900">${escapeHtml(row.unitId)}</span></td>
+        <td class="py-3 px-3 font-mono text-xs text-orange-950 border-r border-orange-200">${escapeHtml(row.sjSkhq)}</td>
         <td class="py-3 px-3 text-xs border-r border-orange-200">
           <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-bold ${isPending ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-blue-100 text-blue-900 border border-blue-300'}">
             <span class="w-2 h-2 rounded-full ${isPending ? 'bg-amber-500' : 'bg-blue-600'}"></span>
             <span>${isPending ? 'On Pallet ' + currentSite : 'Dispatched SKHQ'}</span>
           </span>
-          <div class="text-[11px] font-mono font-bold text-slate-600 mt-1">Bin: ${row.binLoc}</div>
+          <div class="text-[11px] font-mono font-bold text-slate-600 mt-1">Bin: ${escapeHtml(row.binLoc)}</div>
         </td>
         <td class="py-3 px-3 text-center">
           ${isPending ? `
@@ -258,8 +434,8 @@ function renderOldCoreTable() {
               <i class="fa-solid fa-truck-ramp-box"></i> Dispatch (SPB)
             </button>
           ` : `
-            <button onclick="openPrintManifestModalForSj('${row.sjSiteNumber}')" class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-900 font-mono font-bold rounded-xl text-xs border border-blue-300">
-              <i class="fa-solid fa-print mr-1"></i> ${row.sjSiteNumber}
+            <button onclick="openPrintManifestModalForSj('${escapeHtml(row.sjSiteNumber)}')" class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-900 font-mono font-bold rounded-xl text-xs border border-blue-300">
+              <i class="fa-solid fa-print mr-1"></i> ${escapeHtml(row.sjSiteNumber)}
             </button>
           `}
         </td>
@@ -1000,22 +1176,43 @@ async function saveNewOldCore(e) {
 
   showToast('Saving Old Core to Central Database...', 'info');
 
-  try {
-    const res = await fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'SAVE_OLD_CORE',
-        site: currentSite,
-        record: record
-      })
-    });
-    const resJson = await res.json();
-    if (resJson.status === 'SUCCESS' && resJson.data && resJson.data.photoUrl) {
-      record.photoUrl = resJson.data.photoUrl;
+  let savedOffline = false;
+  if (!navigator.onLine) {
+    await saveOldCoreDraftOffline(currentSite, record);
+    savedOffline = true;
+  } else {
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'SAVE_OLD_CORE',
+          sessionToken: getSessionToken(),
+          site: currentSite,
+          record: record
+        })
+      });
+      const resJson = await res.json();
+      if (resJson.status === 'SUCCESS') {
+        if (resJson.data && resJson.data.photoUrl) {
+          record.photoUrl = resJson.data.photoUrl;
+        }
+      } else {
+        handleAuthErrorIfNeeded(resJson.message);
+        throw new Error(resJson.message || 'Server error');
+      }
+    } catch (err) {
+      console.warn('Offline fallback triggered:', err);
+      await saveOldCoreDraftOffline(currentSite, record);
+      savedOffline = true;
     }
-  } catch (err) {
-    console.warn('Backend sync warning:', err);
+  }
+
+  if (savedOffline) {
+    record.photoUrl = record.photoBase64 || '';
+    record.condition = `[OFFLINE DRAFT] ${record.condition}`;
+    await renderOfflineOldCoreBanner();
+    showToast('Sinyal terputus: Old Core disimpan ke Draft Offline & akan otomatis terkirim saat online.', 'warning');
   }
 
   oldCoreRegisterData.unshift(record);
@@ -1572,3 +1769,6 @@ function previewItemPhoto(coreId) {
     showToast('No physical photo attached to this item.', 'warning');
   }
 }
+
+
+

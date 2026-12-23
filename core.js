@@ -1,4 +1,4 @@
-/**
+﻿/**
  * ============================================================================
  * KTC STOCK CARD DIGITAL SYSTEM (v3.3 - Modular Architecture)
  * MODULE 1: CORE ENGINE, AUTHENTICATION, SITE SWITCHER, & ODOO EXCEL IMPORT
@@ -9,7 +9,52 @@
  */
 
 // CENTRAL GOOGLE APPS SCRIPT WEB APP ENDPOINT
+// CENTRAL GOOGLE APPS SCRIPT WEB APP ENDPOINT
 const API_URL = "https://digital-stock-card.adie-p-bjm.workers.dev/";
+
+// ============================================================================
+// SECURITY & UTILITY HELPERS (XSS PREVENTION, SESSION TOKEN, LOCAL DATE)
+// ============================================================================
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeImageUrl(url) {
+  const s = String(url || '').trim();
+  if (!s) return '';
+  if (/^https:\/\//i.test(s) || /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(s)) {
+    return s;
+  }
+  return '';
+}
+
+function getLocalYmdDate(dateObj = new Date()) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getSessionToken() {
+  return localStorage.getItem('ktc_session_token') || '';
+}
+
+function handleAuthErrorIfNeeded(msg) {
+  const s = String(msg || '').toLowerCase();
+  if (s.includes('unauthorized') || s.includes('sesi login')) {
+    if (typeof executeLogout === 'function') {
+      executeLogout();
+    }
+    return true;
+  }
+  return false;
+}
 
 // GLOBAL APPLICATION STATE
 let currentUser = null;
@@ -31,6 +76,8 @@ let masterEquipmentList = [];
 let skhqPendingList = [];
 let criticalPartsList = [];
 let backendSupportsCritical = false;
+let allHistoriesLoadedSite = null;
+let skhqIncomingDocsCache = [];
 
 // COMBOBOX NAVIGATION STATE
 let partComboboxIndex = -1;
@@ -69,14 +116,22 @@ window.addEventListener('DOMContentLoaded', () => {
  */
 function checkStoredUserAuth() {
   const stored = localStorage.getItem('ktc_authenticated_user');
-  if (stored) {
+  const token = localStorage.getItem('ktc_session_token');
+  const exp = Number(localStorage.getItem('ktc_session_exp') || '0');
+  if (stored && token && (!exp || Date.now() < exp)) {
     try {
       currentUser = JSON.parse(stored);
       applyUserSession(currentUser);
       return;
     } catch (e) {
       localStorage.removeItem('ktc_authenticated_user');
+      localStorage.removeItem('ktc_session_token');
+      localStorage.removeItem('ktc_session_exp');
     }
+  } else {
+    localStorage.removeItem('ktc_authenticated_user');
+    localStorage.removeItem('ktc_session_token');
+    localStorage.removeItem('ktc_session_exp');
   }
   const loginModal = document.getElementById('loginModal');
   if (loginModal) loginModal.classList.remove('hidden');
@@ -110,9 +165,11 @@ async function handleLoginSubmit(e) {
     });
 
     const resJson = await res.json();
-    if (resJson.status === 'SUCCESS' && resJson.user) {
+    if (resJson.status === 'SUCCESS' && resJson.user && resJson.sessionToken) {
       currentUser = resJson.user;
       localStorage.setItem('ktc_authenticated_user', JSON.stringify(currentUser));
+      localStorage.setItem('ktc_session_token', resJson.sessionToken);
+      localStorage.setItem('ktc_session_exp', String(Date.now() + 12 * 60 * 60 * 1000));
       applyUserSession(currentUser);
       showToast(`Welcome back, ${currentUser.name}!`, 'success');
     } else {
@@ -220,6 +277,8 @@ function closeLogoutModal() {
 
 function executeLogout() {
   localStorage.removeItem('ktc_authenticated_user');
+  localStorage.removeItem('ktc_session_token');
+  localStorage.removeItem('ktc_session_exp');
   currentUser = null;
   closeLogoutModal();
 
@@ -368,12 +427,14 @@ async function fetchSiteData(site, suppressToast = false) {
   setSyncStatus('Synchronizing with Central Server...');
 
   try {
-    const response = await fetch(`${API_URL}?action=GET_ALL_DATA&site=${site}`);
+    const response = await fetch(`${API_URL}?action=GET_ALL_DATA&site=${encodeURIComponent(site)}&lite=1&token=${encodeURIComponent(getSessionToken())}`);
     const json = await response.json();
 
     if (json.status === 'SUCCESS' && json.data) {
       masterStockData = json.data.parts || [];
       oldCoreRegisterData = json.data.oldCores || [];
+      skhqIncomingDocsCache = json.data.skhqIncomingDocs || [];
+      allHistoriesLoadedSite = null;
       masterEquipmentList = json.data.equipment || [];
       backendSupportsCritical = Array.isArray(json.data.criticalParts);
       criticalPartsList = json.data.criticalParts || [];
@@ -392,6 +453,7 @@ async function fetchSiteData(site, suppressToast = false) {
         setSyncStatus(`Database Connected: ${timeStr}`);
       }
     } else {
+      handleAuthErrorIfNeeded(json.message);
       throw new Error(json.message || 'Failed to load database records.');
     }
   } catch (err) {
@@ -421,6 +483,54 @@ async function fetchSiteData(site, suppressToast = false) {
   if (typeof renderStockCard === 'function') renderStockCard();
   if (typeof renderOldCoreTable === 'function') renderOldCoreTable();
   if (typeof updateOldCoreCounters === 'function') updateOldCoreCounters();
+}
+
+async function loadSinglePartHistory(partItem) {
+  if (!partItem || partItem.historyLoaded || partItem._historyLoading) return;
+  partItem._historyLoading = true;
+  const pn = partItem.cleanPn || partItem.partNumber;
+  try {
+    const res = await fetch(`${API_URL}?action=GET_PART_HISTORY&site=${encodeURIComponent(currentSite)}&pn=${encodeURIComponent(pn)}&token=${encodeURIComponent(getSessionToken())}`);
+    const json = await res.json();
+    if (json.status === 'SUCCESS' && Array.isArray(json.data)) {
+      partItem.history = json.data;
+      partItem.historyLoaded = true;
+    } else {
+      handleAuthErrorIfNeeded(json.message);
+    }
+  } catch (err) {
+    console.warn('Gagal lazy-load history part:', err);
+  } finally {
+    partItem._historyLoading = false;
+  }
+}
+
+async function ensureAllPartHistoriesLoaded() {
+  if (allHistoriesLoadedSite === currentSite) return true;
+  const needsLoad = (masterStockData || []).some(p => !p.historyLoaded);
+  if (!needsLoad) {
+    allHistoriesLoadedSite = currentSite;
+    return true;
+  }
+  try {
+    const res = await fetch(`${API_URL}?action=GET_ALL_HISTORIES&site=${encodeURIComponent(currentSite)}&token=${encodeURIComponent(getSessionToken())}`);
+    const json = await res.json();
+    if (json.status === 'SUCCESS' && json.data) {
+      const mapObj = json.data;
+      masterStockData.forEach(p => {
+        const key = String(p.cleanPn || p.partNumber).toUpperCase();
+        p.history = mapObj[key] || [];
+        p.historyLoaded = true;
+      });
+      allHistoriesLoadedSite = currentSite;
+      return true;
+    } else {
+      handleAuthErrorIfNeeded(json.message);
+    }
+  } catch (err) {
+    console.warn('Gagal memuat seluruh history:', err);
+  }
+  return false;
 }
 
 async function refreshCurrentSiteData() {
@@ -792,6 +902,7 @@ async function updateSiteCutoffDate(newCutoffDate) {
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'SET_CUTOFF_DATE',
+        sessionToken: getSessionToken(),
         site: currentSite,
         cutoffDate: newCutoffDate || '',
         userRole: currentUser?.role || '',
@@ -845,6 +956,7 @@ async function executeOdooUpload() {
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: actionType,
+        sessionToken: getSessionToken(),
         site: currentSite,
         userRole: currentUser?.role || '',
         data: stagedRawRows
@@ -907,7 +1019,7 @@ function setupOutsideClickListeners() {
 }
 
 function initFormDates() {
-  const today = new Date().toISOString().split('T')[0];
+  const today = getLocalYmdDate();
   const dt = document.getElementById('inputCoreDate');
   if (dt) dt.value = today;
   const sdt = document.getElementById('inputSkhqDate');
@@ -955,6 +1067,7 @@ function formatDateIndo(dateStr) {
   return dateStr;
 }
 
+let toastHideTimer = null;
 function showToast(msg, type = 'success') {
   const toast = document.getElementById('toastNotification');
   const toastMsg = document.getElementById('toastMessage');
@@ -974,8 +1087,11 @@ function showToast(msg, type = 'success') {
   toast.classList.remove('translate-y-24', 'opacity-0');
   toast.classList.add('translate-y-0', 'opacity-100');
 
-  setTimeout(() => {
+  if (toastHideTimer) clearTimeout(toastHideTimer);
+  toastHideTimer = setTimeout(() => {
     toast.classList.remove('translate-y-0', 'opacity-100');
     toast.classList.add('translate-y-24', 'opacity-0');
   }, 3000);
 }
+
+

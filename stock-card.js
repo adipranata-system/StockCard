@@ -1,4 +1,4 @@
-/**
+﻿/**
  * ============================================================================
  * KTC STOCK CARD DIGITAL SYSTEM (v3.2 - Modular Architecture)
  * MODULE 2: ACTIVE STOCK CARD LEDGER, QUICK SEARCH (F2), & DAILY CRITICAL REPORT
@@ -86,6 +86,14 @@ function renderStockCard() {
 
   if (tbody) {
     tbody.innerHTML = '';
+    if (item.historyLoaded === false) {
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-amber-700 font-bold"><i class="fa-solid fa-spinner animate-spin mr-2"></i>Memuat histori mutasi part...</td></tr>`;
+      if (noticeElem) noticeElem.textContent = '*Loading transaction history on-demand...';
+      loadSinglePartHistory(item).then(() => {
+        if (masterStockData[currentPartIndex] === item) renderStockCard();
+      });
+      return;
+    }
     let history = (item.history || []).slice();
 
     if (history.length === 0) {
@@ -122,18 +130,18 @@ function renderStockCard() {
       const isWarehouseLoc = String(row.unit || '').toUpperCase().startsWith('WAREHOUSE');
       const allocBadgeHtml = isWarehouseLoc
         ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-900 border border-blue-200 font-bold text-xs"><i class="fa-solid fa-warehouse text-[10px] text-blue-600"></i>${row.unit}</span>`
-        : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-900 border border-slate-300 font-mono font-bold text-xs">${row.unit || '-'}</span>`;
+        : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-900 border border-slate-300 font-mono font-bold text-xs">${escapeHtml(row.unit || '-')}</span>`;
 
       // Mechanic: Asal SKHQ/Vendor untuk IN, Nama Mekanik untuk OUT
       const isIncomingRow = (row.inQty || 0) > 0;
       const mechanicBadgeHtml = isIncomingRow
-        ? `<span class="text-xs font-semibold text-slate-700 truncate block max-w-[160px] mx-auto" title="${row.mechanic || '-'}"><i class="fa-solid fa-truck text-[10px] text-amber-600 mr-1"></i>${row.mechanic || '-'}</span>`
-        : `<span class="text-xs font-bold text-slate-800">${row.mechanic || '-'}</span>`;
+        ? `<span class="text-xs font-semibold text-slate-700 truncate block max-w-[160px] mx-auto" title="${escapeHtml(row.mechanic || '-')}"><i class="fa-solid fa-truck text-[10px] text-amber-600 mr-1"></i>${escapeHtml(row.mechanic || '-')}</span>`
+        : `<span class="text-xs font-bold text-slate-800">${escapeHtml(row.mechanic || '-')}</span>`;
 
       tr.innerHTML = `
         <td class="py-3 px-3 border-r border-amber-200 text-center font-mono font-bold text-slate-500">${idx + 1}</td>
         <td class="py-3 px-3 border-r border-amber-200 font-mono text-xs sm:text-sm font-semibold whitespace-nowrap">${formatDateIndo(row.date)}</td>
-        <td class="py-3 px-3 border-r border-amber-200 font-mono text-xs sm:text-sm font-bold text-slate-900">${row.docNo}</td>
+        <td class="py-3 px-3 border-r border-amber-200 font-mono text-xs sm:text-sm font-bold text-slate-900">${escapeHtml(row.docNo)}</td>
         <td class="py-3 px-3 border-r border-amber-200 text-xs sm:text-sm font-semibold">${allocBadgeHtml}</td>
         <td class="py-3 px-3 border-r border-amber-200 text-center">${inBadgeHtml}</td>
         <td class="py-3 px-3 border-r border-amber-200 text-center">${outBadgeHtml}</td>
@@ -303,7 +311,7 @@ function selectPartFromCombobox(origIdx) {
   const cur = masterStockData[currentPartIndex];
   const inp = document.getElementById('partComboboxInput');
   if (inp && cur) {
-    inp.value = `${cur.cleanPn || cur.partNumber} - ${cur.partDescription}`;
+    inp.value = `${escapeHtml(cur.cleanPn || cur.partNumber)} - ${escapeHtml(cur.partDescription)}`;
   }
   updateClearButtonVisibility();
   closePartComboboxDropdown();
@@ -382,11 +390,12 @@ function filterQuickSearch(query) {
  * ============================================================================
  */
 async function openDailyCriticalReportModal() {
+  if (typeof ensureAllPartHistoriesLoaded === 'function') await ensureAllPartHistoriesLoaded();
   // Jika belum termuat di memori, coba tarik langsung dari server saat tombol diklik
   if (!criticalPartsList || criticalPartsList.length === 0) {
     showToast('Memuat master CriticalParts dari server...', 'info');
     try {
-      const res = await fetch(`${API_URL}?action=GET_CRITICAL_PARTS&site=${currentSite}`);
+      const res = await fetch(`${API_URL}?action=GET_CRITICAL_PARTS&site=${encodeURIComponent(currentSite)}&token=${encodeURIComponent(getSessionToken())}`);
       const json = await res.json();
       if (json.status === 'SUCCESS' && Array.isArray(json.data)) {
         backendSupportsCritical = true;
@@ -1274,6 +1283,7 @@ function refreshFastMovingRestockPreview() {
 }
 
 async function openFastMovingRestockModal() {
+  if (typeof ensureAllPartHistoriesLoaded === 'function') await ensureAllPartHistoriesLoaded();
   const roleUpper = String(currentUser?.role || '').toUpperCase().trim();
   const isAllowed = roleUpper === 'ADMIN' || roleUpper.includes('SUPERADMIN');
   if (!isAllowed) {
@@ -1579,3 +1589,5 @@ function printFastMovingRestockReport() {
   `);
   printWindow.document.close();
 }
+
+
