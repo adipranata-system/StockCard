@@ -87,7 +87,7 @@ function renderStockCard() {
   if (tbody) {
     tbody.innerHTML = '';
     if (item.historyLoaded === false) {
-      tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-amber-700 font-bold"><i class="fa-solid fa-spinner animate-spin mr-2"></i>Memuat histori mutasi part...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-amber-700 font-bold"><i class="fa-solid fa-spinner animate-spin mr-2"></i>Loading part movement history...</td></tr>`;
       if (noticeElem) noticeElem.textContent = '*Loading transaction history on-demand...';
       loadSinglePartHistory(item).then(() => {
         if (masterStockData[currentPartIndex] === item) renderStockCard();
@@ -97,7 +97,7 @@ function renderStockCard() {
     let history = (item.history || []).slice();
 
     if (history.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-slate-400 italic">No mutation records found for this part in database.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-slate-400 italic">No stock movement records found for this part in database.</td></tr>`;
       if (noticeElem) noticeElem.textContent = '*No transaction history recorded yet.';
       return;
     }
@@ -107,9 +107,9 @@ function renderStockCard() {
 
     if (noticeElem) {
       if (history.length > 15) {
-        noticeElem.textContent = `*Displaying 15 latest mutation transactions (out of ${history.length} total entries in database).`;
+        noticeElem.textContent = `*Displaying 15 latest stock movement transactions (out of ${history.length} total entries in database).`;
       } else {
-        noticeElem.textContent = `*Displaying all ${history.length} latest mutation transactions.`;
+        noticeElem.textContent = `*Displaying all ${history.length} latest stock movement transactions.`;
       }
     }
 
@@ -658,7 +658,7 @@ function renderDailyCriticalReportHeader(activeDates) {
   const printedByElem = document.getElementById('criticalReportPrintedBy');
   const genAtElem = document.getElementById('criticalReportGeneratedAt');
 
-  if (siteSub) siteSub.textContent = `FORM DAILY STOCK SITE : ${currentSite}`;
+  if (siteSub) siteSub.textContent = `FORM DAILY STOCK SITE: ${currentSite}`;
 
   const monthNamesId = [
     'JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI',
@@ -1327,7 +1327,7 @@ function renderFastMovingRestockHeader(periodCtx, totalShown) {
   const printedByElem = document.getElementById('fmRestockPrintedBy');
   const genAtElem = document.getElementById('fmRestockGeneratedAt');
 
-  if (siteSub) siteSub.textContent = `FAST-MOVING & RESTOCK REFERENCE — SITE : ${currentSite}`;
+  if (siteSub) siteSub.textContent = `FAST-MOVING & RESTOCK REFERENCE — SITE: ${currentSite}`;
   if (periodSub) {
     periodSub.textContent = `PERIODE: ${periodCtx.currentMonthFullLabel} • TOP ${totalShown} PRIORITAS ORDER (SORTED BY LOWEST COVERAGE)`;
   }
@@ -1589,5 +1589,7 @@ function printFastMovingRestockReport() {
   `);
   printWindow.document.close();
 }
+
+
 
 

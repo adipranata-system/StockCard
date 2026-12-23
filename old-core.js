@@ -1140,7 +1140,7 @@ async function saveNewOldCore(e) {
   const desc = document.getElementById('inputCoreDesc').value.trim();
   const qty = parseInt(document.getElementById('inputCoreQty').value) || 1;
   const bin = document.getElementById('inputCoreBin').value.trim() || 'PALET-CORE-01';
-  const remark = document.getElementById('inputCoreRemark').value.trim() || 'Physical core received from mechanic';
+  const remark = document.getElementById('inputCoreRemark').value.trim() || 'Received from mechanic';
 
   if (currentMaxCoreQuota !== null && qty > currentMaxCoreQuota) {
     showToast(`Rejected: Quantity (${qty} PC) exceeds SKHQ supply limit (Max: ${currentMaxCoreQuota} PC)!`, 'warning');
@@ -1769,6 +1769,7 @@ function previewItemPhoto(coreId) {
     showToast('No physical photo attached to this item.', 'warning');
   }
 }
+
 
 
 

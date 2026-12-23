@@ -131,15 +131,77 @@
         display: none !important;
       }
     }
+    /* Accessibility: Focus visible ring */
+    input:focus-visible, select:focus-visible, button:focus-visible, textarea:focus-visible {
+      outline: 2px solid #F59E0B !important;
+      outline-offset: 2px;
+    }
+
+    /* Light Mode Theme Overrides */
+    html.theme-light body {
+      background-color: #F1F5F9 !important;
+      color: #0F172A !important;
+    }
+    html.theme-light header {
+      background-color: #FFFFFF !important;
+      border-bottom-color: #CBD5E1 !important;
+      color: #0F172A !important;
+    }
+    html.theme-light header .text-white {
+      color: #0F172A !important;
+    }
+    html.theme-light header .text-slate-200,
+    html.theme-light header .text-slate-300,
+    html.theme-light header .text-slate-400 {
+      color: #475569 !important;
+    }
+    html.theme-light header .bg-slate-800,
+    html.theme-light header .bg-slate-900 {
+      background-color: #E2E8F0 !important;
+      border-color: #CBD5E1 !important;
+    }
+    html.theme-light header .bg-emerald-600 {
+      background-color: #059669 !important;
+      color: #FFFFFF !important;
+    }
+    html.theme-light header .bg-emerald-600 .text-white,
+    html.theme-light header .bg-emerald-600 span,
+    html.theme-light header .bg-emerald-600 i {
+      color: #FFFFFF !important;
+    }
+    html.theme-light #headerSiteIndicator {
+      background-color: #1E293B !important;
+      color: #FFFFFF !important;
+    }
+    html.theme-light #partComboboxInput {
+      background-color: #FFFFFF !important;
+      color: #0F172A !important;
+      border-color: #CBD5E1 !important;
+    }
+    html.theme-light #partComboboxDropdown {
+      background-color: #FFFFFF !important;
+      color: #0F172A !important;
+      border-color: #CBD5E1 !important;
+    }
+    html.theme-light #syncTimestamp,
+    html.theme-light main .text-slate-400,
+    html.theme-light main .text-slate-300 {
+      color: #475569 !important;
+    }
+    html.theme-light footer {
+      background-color: #FFFFFF !important;
+      border-top-color: #CBD5E1 !important;
+      color: #475569 !important;
+    }
   </style>
 </head>
 
-<body class="bg-slate-900 text-slate-800 font-sans min-h-screen flex flex-col antialiased selection:bg-amber-200 pb-16 sm:pb-0">
+<body class="bg-slate-900 text-slate-800 font-sans min-h-screen flex flex-col antialiased selection:bg-amber-200 pb-6">
 
   <!-- ============================================================== -->
   <!-- MODAL SIGN IN (AUTO-REMEMBER & AUTHOR LINK)                    -->
   <!-- ============================================================== -->
-  <div id="loginModal" class="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+  <div id="loginModal" class="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
     <div class="bg-slate-900 border-4 border-amber-400 rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5">
       <div class="text-center space-y-2">
         <div class="flex items-center justify-center mb-1">
@@ -171,14 +233,14 @@
           <label class="block text-xs font-bold text-slate-200 uppercase tracking-wider mb-1.5">Password / PIN</label>
           <div class="relative">
             <i class="fa-solid fa-lock absolute left-4 top-4 text-slate-400 text-base"></i>
-            <input type="password" id="loginPassword" required placeholder="Enter password..." 
+            <input type="password" id="loginPassword" required placeholder="Enter password or PIN..." 
               class="w-full pl-11 pr-4 py-3.5 bg-slate-800 border-2 border-slate-600 focus:border-amber-400 rounded-2xl text-white font-bold text-base outline-none transition-colors">
           </div>
         </div>
 
         <div id="loginErrorMsg" class="hidden text-rose-300 text-xs font-bold bg-rose-950/80 border border-rose-700 p-3 rounded-xl text-center"></div>
 
-        <button type="submit" id="btnLoginSubmit" class="w-full py-4 bg-amber-400 hover:bg-amber-300 active:bg-amber-500 text-slate-950 font-black rounded-2xl text-base tracking-wider shadow-tactile-amber transition-all flex items-center justify-center gap-2">
+        <button type="submit" id="btnLoginSubmit" class="w-full py-4 px-4 bg-amber-400 hover:bg-amber-300 active:bg-amber-500 text-slate-950 font-black rounded-2xl text-sm sm:text-base tracking-wider shadow-tactile-amber transition-all flex items-center justify-center gap-2">
           <i class="fa-solid fa-right-to-bracket text-lg"></i>
           <span>SIGN IN & REMEMBER DEVICE</span>
         </button>
@@ -188,7 +250,7 @@
       <div class="pt-3 border-t border-slate-800 text-center text-xs text-slate-400">
         <div>Designed & Developed by:</div>
         <a href="https://www.linkedin.com/in/adi-pranata-86449658/" target="_blank" rel="noopener noreferrer" class="text-amber-400 hover:text-amber-300 font-extrabold underline inline-flex items-center gap-1.5 mt-1 text-sm">
-          <i class="fa-brands fa-linkedin text-sm"></i> Adi Pranata
+          <i class="fa-brands fa-linkedin text-sm"></i> Guest User
         </a>
         <div class="text-[11px] text-slate-500 font-mono mt-0.5">Plant Department</div>
       </div>
@@ -245,7 +307,7 @@
               </span>
             </div>
             <p class="text-[10px] sm:text-xs text-amber-400 font-mono font-bold tracking-wider truncate">
-              PT.KTC COAL MINING & ENERGY
+              PT. KTC COAL MINING & ENERGY
             </p>
           </div>
         </div>
@@ -270,6 +332,11 @@
             <span class="hidden md:inline">Import</span>
           </button>
 
+          <!-- Light/Dark Theme Toggle -->
+          <button id="themeToggleBtn" type="button" onclick="toggleThemeMode()" title="Ganti Mode Terang / Gelap" aria-label="Ganti Mode Terang atau Gelap" class="w-10 h-10 sm:w-auto sm:h-auto sm:px-3 sm:py-2.5 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded-xl text-xs flex items-center justify-center transition-colors border border-slate-700">
+            <i id="themeToggleIcon" class="fa-solid fa-sun text-sm"></i>
+          </button>
+
           <!-- Logout -->
           <button onclick="handleLogout()" title="Sign Out" class="w-10 h-10 sm:w-auto sm:h-auto sm:px-3 sm:py-2.5 text-slate-400 hover:text-rose-400 hover:bg-slate-800 rounded-xl text-xs flex items-center justify-center transition-colors">
             <i class="fa-solid fa-right-from-bracket text-base"></i>
@@ -286,7 +353,7 @@
           </div>
           <div class="min-w-0">
             <div id="headerUserName" class="text-xs sm:text-sm font-extrabold text-slate-200 truncate leading-tight">
-              Adi Pranata
+              Guest User
             </div>
             <div class="text-[10px] sm:text-xs text-amber-400/90 font-medium truncate flex items-center gap-1">
               <span id="headerRoleBadge">Plant Department</span>
@@ -310,13 +377,13 @@
       </div>
 
       <!-- Baris 3: TAB SWITCHER (Diberi ID agar dapat disembunyikan untuk Role VIEWER) -->
-      <div id="mainTabSwitcherContainer" class="mt-2.5 pt-2 border-t border-slate-800 flex gap-2">
-        <button id="tabBtnNewPart" onclick="switchAppTab('new-part')" class="flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-amber-300 bg-[#FFFDF2] text-slate-900 shadow">
+      <div id="mainTabSwitcherContainer" class="mt-2.5 pt-2 border-t border-slate-800 flex gap-2 overflow-x-auto ledger-scroll pb-1">
+        <button id="tabBtnNewPart" onclick="switchAppTab('new-part')" class="flex-1 min-w-0 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-amber-300 bg-[#FFFDF2] text-slate-900 shadow">
           <i class="fa-solid fa-file-lines text-amber-600 text-base"></i>
           <span class="truncate">ACTIVE STOCK CARD</span>
         </button>
 
-        <button id="tabBtnOldCore" onclick="switchAppTab('old-core')" class="flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-transparent bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white">
+        <button id="tabBtnOldCore" onclick="switchAppTab('old-core')" class="flex-1 min-w-0 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-transparent bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white">
           <i class="fa-solid fa-tag text-orange-500 text-base"></i>
           <span class="truncate">OLD CORE REGISTER</span>
           <span id="oldCoreCountBadge" class="px-2 py-0.5 rounded-full bg-orange-600 text-white font-mono font-black text-xs">
@@ -344,7 +411,7 @@
         <span id="syncTimestamp" class="text-amber-300 font-mono font-bold truncate">Connecting to Server...</span>
       </div>
       <div class="text-[11px] text-slate-500 hidden sm:flex items-center gap-2 shrink-0">
-        <span><i class="fa-solid fa-circle-check text-emerald-400 mr-1"></i>Main Server Connected</span>
+        <span id="mainServerStatusLabel"><i class="fa-solid fa-circle-dot text-amber-400 mr-1"></i>Standby / Ready</span>
       </div>
     </div>
   </div>
@@ -410,7 +477,7 @@
               <i class="fa-solid fa-circle-xmark text-lg"></i>
             </button>
 
-            <button type="button" onclick="togglePartComboboxDropdown()" class="absolute right-3 text-amber-400 hover:text-amber-300 p-2 text-base">
+            <button type="button" onclick="togglePartComboboxDropdown()" aria-label="Toggle Part List" title="Toggle Part List" class="absolute right-3 text-amber-400 hover:text-amber-300 p-2 text-base">
               <i id="partComboboxArrow" class="fa-solid fa-chevron-down transition-transform duration-200"></i>
             </button>
           </div>
@@ -527,7 +594,7 @@
 
         <!-- Footer Kartu -->
         <div class="mt-4 pt-3 border-t-2 border-amber-300 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 font-bold gap-2">
-          <div id="cardMutasiLimitNotice">*Showing up to 15 latest verified mutation entries from Central Database.</div>
+          <div id="cardMutasiLimitNotice">*Showing up to 15 latest verified stock movement entries from Central Database.</div>
           <div class="text-amber-800 font-mono font-bold">
             Live Database Synchronized
           </div>
@@ -546,7 +613,7 @@
           <div class="text-xs text-slate-400 mt-0.5">
             Designed & Developed by: 
             <a href="https://www.linkedin.com/in/adi-pranata-86449658/" target="_blank" rel="noopener noreferrer" class="text-amber-400 hover:text-amber-300 font-extrabold underline inline-flex items-center gap-1">
-              <i class="fa-brands fa-linkedin text-xs"></i> Adi Pranata
+              <i class="fa-brands fa-linkedin text-xs"></i> Guest User
             </a>
             <span class="text-slate-500 mx-1">•</span>
             <span class="text-slate-400 font-mono">Plant Department</span>
@@ -585,7 +652,7 @@
           <!-- Tombol Catat Old Core Masuk dari Mekanik -->
           <button onclick="openInputOldCoreModal()" class="flex-1 sm:flex-none px-4 py-3 bg-orange-600 hover:bg-orange-500 active:bg-orange-700 text-white rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-tactile transition-all">
             <i class="fa-solid fa-plus-circle text-base"></i>
-            <span>+ RECEIVE OLD CORE</span>
+            <span>RECEIVE OLD CORE</span>
           </button>
 
           <!-- Tombol Buat SPB Site Pengiriman ke SKHQ -->
@@ -628,7 +695,7 @@
           <div>
             <div class="text-xs font-bold text-rose-800 uppercase tracking-wider">OUTSTANDING SKHQ CORES</div>
             <div id="summaryCoreDue" class="text-3xl font-mono font-black text-rose-600 mt-1">0 Item</div>
-            <div class="text-xs text-rose-800 font-bold underline">View awaiting cores list &rarr;</div>
+            <div class="text-xs text-rose-800 font-bold underline">View awaiting cores &rarr;</div>
           </div>
           <div class="h-12 w-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-2xl font-bold">
             <i class="fa-solid fa-file-invoice"></i>
@@ -720,7 +787,7 @@
           <div class="text-xs text-slate-400 mt-0.5">
             Designed & Developed by: 
             <a href="https://www.linkedin.com/in/adi-pranata-86449658/" target="_blank" rel="noopener noreferrer" class="text-amber-400 hover:text-amber-300 font-extrabold underline inline-flex items-center gap-1">
-              <i class="fa-brands fa-linkedin text-xs"></i> Adi Pranata
+              <i class="fa-brands fa-linkedin text-xs"></i> Guest User
             </a>
             <span class="text-slate-500 mx-1">•</span>
             <span class="text-slate-400 font-mono">Plant Department</span>
@@ -856,7 +923,7 @@
           </div>
 
           <div class="lg:col-span-2">
-            <label class="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">Category Group (5 Baku)</label>
+            <label class="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">Category Group</label>
             <select id="execCategoryFilter" onchange="if(lastExecutiveComputedData) loadExecutiveReportData()" class="w-full bg-slate-900 border-2 border-slate-600 focus:border-amber-400 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-white">
               <option value="ALL">All 5 Groups</option>
               <option value="SPARE PART">SPARE PART</option>
@@ -1000,7 +1067,7 @@
           <div class="text-xs text-slate-400 mt-0.5">
             Designed & Developed by: 
             <a href="https://www.linkedin.com/in/adi-pranata-86449658/" target="_blank" rel="noopener noreferrer" class="text-amber-400 hover:text-amber-300 font-extrabold underline inline-flex items-center gap-1">
-              <i class="fa-brands fa-linkedin text-xs"></i> Adi Pranata
+              <i class="fa-brands fa-linkedin text-xs"></i> Guest User
             </a>
             <span class="text-slate-500 mx-1">•</span>
             <span class="text-slate-400 font-mono">Plant Department</span>
@@ -1056,7 +1123,7 @@
             </div>
             <div>
               <h1 class="text-lg sm:text-xl font-black tracking-tight text-slate-950 leading-tight">PT. KTC COAL MINING &amp; ENERGY</h1>
-              <p class="text-xs font-extrabold text-slate-800 mt-0.5" id="criticalReportSiteSubtitle">FORM DAILY STOCK SITE : TNPN</p>
+              <p class="text-xs font-extrabold text-slate-800 mt-0.5" id="criticalReportSiteSubtitle">FORM DAILY STOCK SITE: TNPN</p>
               <p class="text-xs font-bold text-slate-600" id="criticalReportYearMonth">TAHUN: 2026 &bull; BULAN: NOVEMBER</p>
             </div>
           </div>
@@ -1096,7 +1163,7 @@
               *This Daily Critical Stock Report is automatically calculated from verified Central Database transactions (Green highlight indicates Zero Stock / SOH = 0).
             </div>
             <div class="text-[10px] text-slate-700 font-semibold">
-              System-generated document via <strong class="text-slate-950">Digital Stock Card System v3.0</strong> &bull; Designed &amp; Developed by <strong class="text-slate-950">Adi Pranata</strong>
+              System-generated document via <strong class="text-slate-950">Digital Stock Card System v3.0</strong> &bull; Designed &amp; Developed by <strong class="text-slate-950">Guest User</strong>
             </div>
           </div>
         </div>
@@ -1172,7 +1239,7 @@
             </div>
             <div>
               <h1 class="text-lg sm:text-xl font-black tracking-tight text-slate-950 leading-tight">PT. KTC COAL MINING &amp; ENERGY</h1>
-              <p class="text-xs font-extrabold text-slate-800 mt-0.5" id="fmRestockSiteSubtitle">FAST-MOVING &amp; RESTOCK REFERENCE — SITE : TNPN</p>
+              <p class="text-xs font-extrabold text-slate-800 mt-0.5" id="fmRestockSiteSubtitle">FAST-MOVING &amp; RESTOCK REFERENCE — SITE: TNPN</p>
               <p class="text-xs font-bold text-slate-600" id="fmRestockPeriodSubtitle">PERIODE: DESEMBER 2026 &bull; TOP 50 PRIORITAS ORDER</p>
             </div>
           </div>
@@ -1212,7 +1279,7 @@
               *Kriteria: Frekuensi pengambilan &ge; 3x MR, dipakai oleh &ge; 2 Unit ID berbeda, serta sesuai filter kategori &amp; kata kunci consumable (mengecualikan DIESEL &amp; distribusi internal LOG ke WORKSHOP). Suggested Order = pembulatan ke atas dari selisih target stok aman 1 bulan (Avg/Bln &minus; Current SOH).
             </div>
             <div class="text-[10px] text-slate-700 font-semibold">
-              System-generated document via <strong class="text-slate-950">Digital Stock Card System v3.0</strong> &bull; Designed &amp; Developed by <strong class="text-slate-950">Adi Pranata</strong>
+              System-generated document via <strong class="text-slate-950">Digital Stock Card System v3.0</strong> &bull; Designed &amp; Developed by <strong class="text-slate-950">Guest User</strong>
             </div>
           </div>
         </div>
@@ -1696,7 +1763,7 @@
             *This Goods Delivery Note (SPB) is valid as an official receipt of Core Exchange between Site Warehouse and Central Logistics (SKHQ).
           </div>
           <div class="text-[9.5px] text-slate-700 font-medium">
-            System-generated document via <strong class="text-slate-950">Digital Stock Card System v3.0</strong> &bull; Designed &amp; Developed by <strong class="text-slate-950">Adi Pranata</strong>
+            System-generated document via <strong class="text-slate-950">Digital Stock Card System v3.0</strong> &bull; Designed &amp; Developed by <strong class="text-slate-950">Guest User</strong>
           </div>
         </div>
       </div>
@@ -1913,6 +1980,8 @@
   <script src="executive-report.js?v=4.3"></script>
 </body>
 </html>
+
+
 
 
 

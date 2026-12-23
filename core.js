@@ -98,8 +98,30 @@ let currentPhotoBase64 = null;
 let cameraMediaStream = null;
 let currentCameraFacingMode = 'environment';
 
+// LIGHT / DARK THEME MANAGER
+function applyThemeMode(mode) {
+  const isLight = mode === 'light';
+  document.documentElement.classList.toggle('theme-light', isLight);
+  const icon = document.getElementById('themeToggleIcon');
+  const btn = document.getElementById('themeToggleBtn');
+  if (icon) {
+    icon.className = isLight ? 'fa-solid fa-moon text-sm text-slate-700' : 'fa-solid fa-sun text-sm text-amber-300';
+  }
+  if (btn) {
+    btn.title = isLight ? 'Beralih ke Mode Gelap' : 'Beralih ke Mode Terang';
+  }
+}
+
+function toggleThemeMode() {
+  const current = localStorage.getItem('ktc_theme') === 'light' ? 'light' : 'dark';
+  const next = current === 'light' ? 'dark' : 'light';
+  localStorage.setItem('ktc_theme', next);
+  applyThemeMode(next);
+}
+
 // INITIALIZATION ON DOM READY
 window.addEventListener('DOMContentLoaded', () => {
+  applyThemeMode(localStorage.getItem('ktc_theme') || 'dark');
   checkStoredUserAuth();
   setupKeyboardShortcuts();
   if (typeof setupEnterToNextFieldNavigation === 'function') {
@@ -378,13 +400,13 @@ function switchAppTab(tab) {
   const bCore = document.getElementById('tabBtnOldCore');
   const bExec = document.getElementById('tabBtnExecutiveReport');
 
-  const inactiveTabClass = "flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-transparent bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white";
+  const inactiveTabClass = "flex-1 min-w-0 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-transparent bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white";
 
   if (tab === 'new-part') {
     if (vNew) vNew.classList.remove('hidden');
     if (vCore) vCore.classList.add('hidden');
     if (vExec) vExec.classList.add('hidden');
-    if (bNew) bNew.className = "flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-amber-300 bg-[#FFFDF2] text-slate-900 shadow";
+    if (bNew) bNew.className = "flex-1 min-w-0 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-amber-300 bg-[#FFFDF2] text-slate-900 shadow";
     if (bCore) bCore.className = inactiveTabClass;
     if (bExec) bExec.className = inactiveTabClass;
     if (typeof renderStockCard === 'function') renderStockCard();
@@ -393,7 +415,7 @@ function switchAppTab(tab) {
     if (vCore) vCore.classList.remove('hidden');
     if (vExec) vExec.classList.add('hidden');
     if (bNew) bNew.className = inactiveTabClass;
-    if (bCore) bCore.className = "flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-orange-400 bg-[#FFF8F0] text-orange-950 shadow";
+    if (bCore) bCore.className = "flex-1 min-w-0 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-orange-400 bg-[#FFF8F0] text-orange-950 shadow";
     if (bExec) bExec.className = inactiveTabClass;
     if (typeof renderOldCoreTable === 'function') renderOldCoreTable();
   } else if (tab === 'executive-report') {
@@ -402,7 +424,7 @@ function switchAppTab(tab) {
     if (vExec) vExec.classList.remove('hidden');
     if (bNew) bNew.className = inactiveTabClass;
     if (bCore) bCore.className = inactiveTabClass;
-    if (bExec) bExec.className = "flex-1 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-amber-400 bg-slate-950 text-amber-300 shadow";
+    if (bExec) bExec.className = "flex-1 min-w-0 flex items-center justify-center gap-2 py-3 px-3 rounded-2xl font-black text-xs sm:text-sm transition-all border-2 border-amber-400 bg-slate-950 text-amber-300 shadow";
     if (typeof initExecutiveReportDefaults === 'function') initExecutiveReportDefaults();
     if (!lastExecutiveComputedData && typeof resetExecutiveReportToStandby === 'function') {
       resetExecutiveReportToStandby();
@@ -447,6 +469,8 @@ async function fetchSiteData(site, suppressToast = false) {
       const now = new Date();
       const timeStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth()+1).padStart(2, '0')}/${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} WIB`;
 
+      const srvLbl = document.getElementById('mainServerStatusLabel');
+      if (srvLbl) srvLbl.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-400 mr-1"></i>Main Server Connected';
       if (masterStockData.length === 0 && oldCoreRegisterData.length === 0) {
         setSyncStatus(`Database Ready • No Transaction Data at Site ${site}`);
       } else {
@@ -1094,6 +1118,7 @@ function showToast(msg, type = 'success') {
     toast.classList.add('translate-y-24', 'opacity-0');
   }, 3000);
 }
+
 
 
 
