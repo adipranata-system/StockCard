@@ -9,7 +9,7 @@
  */
 
 // CENTRAL GOOGLE APPS SCRIPT WEB APP ENDPOINT
-const API_URL = "https://script.google.com/macros/s/AKfycbw2IlAM35SQctF8XU9NDbokz5W3Eac-XDrG6y1dPikD8291LEKiqWQJgZEmKT5ddYz9/exec";
+const API_URL = "https://digital-stock-card.adie-p-bjm.workers.dev/";
 
 // GLOBAL APPLICATION STATE
 let currentUser = null;
