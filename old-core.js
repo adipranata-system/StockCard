@@ -337,15 +337,82 @@ function calculateSkhqPendingList() {
  * 2. RENDER REGISTER OLD CORE (DESKTOP TABLE & MOBILE CARDS)
  * ============================================================================
  */
+let oldCorePeriodFilterInitialized = false;
+
+function syncOldCorePeriodFilterOptions() {
+  const monthEl = document.getElementById('filterOldCoreMonth');
+  const yearEl = document.getElementById('filterOldCoreYear');
+  if (!monthEl || !yearEl) return;
+
+  const now = new Date();
+  const curMonth = String(now.getMonth() + 1).padStart(2, '0');
+  const curYear = String(now.getFullYear());
+
+  if (!oldCorePeriodFilterInitialized) {
+    monthEl.value = curMonth;
+  }
+
+  const prevYearVal = yearEl.value;
+  const yearSet = new Set([curYear]);
+  (oldCoreRegisterData || []).forEach(r => {
+    const d = String(r.dateSent || r.date || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(d)) {
+      yearSet.add(d.slice(0, 4));
+    }
+  });
+
+  const sortedYears = Array.from(yearSet).sort((a, b) => b.localeCompare(a));
+  yearEl.innerHTML = '<option value="ALL">Semua Tahun</option>' +
+    sortedYears.map(y => `<option value="${y}">${y}</option>`).join('');
+
+  if (!oldCorePeriodFilterInitialized) {
+    yearEl.value = curYear;
+    oldCorePeriodFilterInitialized = true;
+  } else if (prevYearVal && (prevYearVal === 'ALL' || yearSet.has(prevYearVal))) {
+    yearEl.value = prevYearVal;
+  } else {
+    yearEl.value = curYear;
+  }
+}
+
 function renderOldCoreTable() {
   const tbody = document.getElementById('oldCoreTableBody');
   const mobileList = document.getElementById('oldCoreMobileCardList');
   const filterElem = document.getElementById('filterOldCoreStatus');
+  const periodGroup = document.getElementById('oldCorePeriodFilterGroup');
+  const monthEl = document.getElementById('filterOldCoreMonth');
+  const yearEl = document.getElementById('filterOldCoreYear');
   const filter = filterElem ? filterElem.value : 'ALL';
 
+  syncOldCorePeriodFilterOptions();
+
+  if (periodGroup) {
+    if (filter === 'SENT') {
+      periodGroup.classList.remove('hidden');
+    } else {
+      periodGroup.classList.add('hidden');
+    }
+  }
+
   let list = oldCoreRegisterData;
-  if (filter === 'PENDING') list = list.filter(x => x.status === 'PENDING');
-  else if (filter === 'SENT') list = list.filter(x => x.status === 'SENT');
+  if (filter === 'PENDING') {
+    list = list.filter(x => x.status === 'PENDING');
+  } else if (filter === 'SENT') {
+    list = list.filter(x => x.status === 'SENT');
+    const selMonth = monthEl ? monthEl.value : 'ALL';
+    const selYear = yearEl ? yearEl.value : 'ALL';
+    if (selMonth !== 'ALL' || selYear !== 'ALL') {
+      list = list.filter(x => {
+        const dStr = String(x.dateSent || x.date || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}/.test(dStr)) return false;
+        const y = dStr.slice(0, 4);
+        const m = dStr.slice(5, 7);
+        if (selYear !== 'ALL' && y !== selYear) return false;
+        if (selMonth !== 'ALL' && m !== selMonth) return false;
+        return true;
+      });
+    }
+  }
 
   // Mobile View
   if (mobileList) {

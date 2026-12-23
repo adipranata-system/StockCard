@@ -725,13 +725,34 @@
             </div>
           </div>
 
-          <!-- Filter Status Old Core & Tombol Export CSV Sejajar -->
-          <div class="flex items-center gap-2 w-full sm:w-auto">
+          <!-- Filter Status Old Core, Bulan/Tahun Dispatched & Tombol Export CSV Sejajar -->
+          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <select id="filterOldCoreStatus" onchange="renderOldCoreTable()" class="flex-1 sm:flex-initial bg-white border-2 border-orange-400 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-slate-900 shadow-sm focus:outline-none">
               <option value="ALL">All Old Core Records</option>
               <option value="PENDING" selected>Pending Dispatch (On Pallet)</option>
               <option value="SENT">Dispatched (Site SPB Issued)</option>
             </select>
+
+            <div id="oldCorePeriodFilterGroup" class="hidden flex items-center gap-1.5">
+              <select id="filterOldCoreMonth" onchange="renderOldCoreTable()" aria-label="Filter Bulan Dispatched" class="bg-white border-2 border-blue-400 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-bold text-slate-900 shadow-sm focus:outline-none">
+                <option value="ALL">Semua Bulan</option>
+                <option value="01">Januari</option>
+                <option value="02">Februari</option>
+                <option value="03">Maret</option>
+                <option value="04">April</option>
+                <option value="05">Mei</option>
+                <option value="06">Juni</option>
+                <option value="07">Juli</option>
+                <option value="08">Agustus</option>
+                <option value="09">September</option>
+                <option value="10">Oktober</option>
+                <option value="11">November</option>
+                <option value="12">Desember</option>
+              </select>
+              <select id="filterOldCoreYear" onchange="renderOldCoreTable()" aria-label="Filter Tahun Dispatched" class="bg-white border-2 border-blue-400 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-bold text-slate-900 shadow-sm focus:outline-none">
+                <option value="ALL">Semua Tahun</option>
+              </select>
+            </div>
 
             <!-- Tombol Export CSV Sejajar -->
             <button type="button" onclick="openExportOldCoreModal()" class="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-600 active:bg-emerald-800 text-white font-black text-xs sm:text-sm rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition-all shrink-0" title="Export CSV Data (No Photos)">
