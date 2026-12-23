@@ -458,7 +458,8 @@ async function fetchSiteData(site, suppressToast = false) {
     }
   } catch (err) {
     console.warn('Backend connection error:', err);
-    setSyncStatus('Offline Mode / Connection Lost');
+    const errMsg = (err && err.message) ? err.message : 'Connection Lost';
+    setSyncStatus(navigator.onLine ? `Sync Error: ${errMsg}` : 'Offline Mode / Connection Lost');
   }
 
   // Pulihkan posisi part yang dipilih jika sedang me-refresh data, atau kosongkan jika awal masuk
@@ -1093,5 +1094,7 @@ function showToast(msg, type = 'success') {
     toast.classList.add('translate-y-24', 'opacity-0');
   }, 3000);
 }
+
+
 
 
