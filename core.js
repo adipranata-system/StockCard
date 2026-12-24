@@ -301,6 +301,7 @@ function executeLogout() {
   localStorage.removeItem('ktc_authenticated_user');
   localStorage.removeItem('ktc_session_token');
   localStorage.removeItem('ktc_session_exp');
+  clearSiteSessionCache();
   currentUser = null;
   closeLogoutModal();
 
@@ -437,14 +438,61 @@ function switchAppTab(tab) {
  * 2. LIVE CENTRAL DATABASE DATA FETCHER
  * ============================================================================
  */
+const SITE_SESSION_CACHE_TTL_MS = 2 * 60 * 1000;
+
+function clearSiteSessionCache(site) {
+  try {
+    if (site) {
+      sessionStorage.removeItem(`ktc_site_cache_${String(site).toUpperCase()}`);
+    } else {
+      sessionStorage.removeItem('ktc_site_cache_TNPN');
+      sessionStorage.removeItem('ktc_site_cache_TTLP');
+    }
+  } catch (_) {}
+}
+
 async function fetchSiteData(site, suppressToast = false) {
   // Simpan Part Number yang sedang dipilih saat ini jika mode refresh/update aktif
   const selectedCleanPn = (suppressToast && currentPartIndex >= 0 && masterStockData[currentPartIndex])
     ? (masterStockData[currentPartIndex].cleanPn || masterStockData[currentPartIndex].partNumber)
     : null;
 
+  const cacheKey = `ktc_site_cache_${String(site).toUpperCase()}`;
+
+  // L0 Browser Cache: Jika bukan manual refresh (suppressToast=false), cek sessionStorage (< 2 menit)
   if (!suppressToast) {
+    try {
+      const rawCache = sessionStorage.getItem(cacheKey);
+      if (rawCache) {
+        const parsed = JSON.parse(rawCache);
+        if (parsed && parsed.ts && (Date.now() - parsed.ts < SITE_SESSION_CACHE_TTL_MS) && parsed.data) {
+          masterStockData = parsed.data.parts || [];
+          oldCoreRegisterData = parsed.data.oldCores || [];
+          skhqIncomingDocsCache = parsed.data.skhqIncomingDocs || [];
+          allHistoriesLoadedSite = null;
+          masterEquipmentList = parsed.data.equipment || [];
+          backendSupportsCritical = Array.isArray(parsed.data.criticalParts);
+          criticalPartsList = parsed.data.criticalParts || [];
+          siteCutoffInfo = parsed.data.cutoffInfo || null;
+          if (typeof renderExecutiveCutoffStatus === 'function') renderExecutiveCutoffStatus();
+          populateMasterEquipmentDatalist();
+          if (typeof calculateSkhqPendingList === 'function') calculateSkhqPendingList();
+          const srvLbl = document.getElementById('mainServerStatusLabel');
+          if (srvLbl) srvLbl.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-400 mr-1"></i>Main Server Connected';
+          setSyncStatus(`Cached Ready (Site ${site})`);
+          currentPartIndex = -1;
+          if (typeof initPartCombobox === 'function') initPartCombobox();
+          if (typeof initSkhqCombobox === 'function') initSkhqCombobox();
+          if (typeof renderStockCard === 'function') renderStockCard();
+          if (typeof renderOldCoreTable === 'function') renderOldCoreTable();
+          if (typeof updateOldCoreCounters === 'function') updateOldCoreCounters();
+          return;
+        }
+      }
+    } catch (_) {}
     showToast(`Connecting to Site ${site} Database...`, 'info');
+  } else {
+    clearSiteSessionCache(site);
   }
   setSyncStatus('Synchronizing with Central Server...');
 
@@ -453,6 +501,9 @@ async function fetchSiteData(site, suppressToast = false) {
     const json = await response.json();
 
     if (json.status === 'SUCCESS' && json.data) {
+      try {
+        sessionStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data: json.data }));
+      } catch (_) {}
       masterStockData = json.data.parts || [];
       oldCoreRegisterData = json.data.oldCores || [];
       skhqIncomingDocsCache = json.data.skhqIncomingDocs || [];
