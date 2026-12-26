@@ -1390,7 +1390,7 @@ function closeSendToSkhqModal() {
 
 async function confirmDispatchToSkhq() {
   const sjNumber = document.getElementById('inputSiteSjNumber').value.trim().toUpperCase();
-  const sendDate = document.getElementById('inputSkhqDate').value || new Date().toISOString().split('T')[0];
+  const sendDate = document.getElementById('inputSkhqDate').value || (typeof getLocalYmdDate === 'function' ? getLocalYmdDate() : new Date().toISOString().split('T')[0]);
 
   if (!sjNumber) {
     showToast('Site SPB Document Number is required!', 'warning');
@@ -1402,20 +1402,36 @@ async function confirmDispatchToSkhq() {
   }
 
   const ids = Array.from(selectedDispatchCoreIds);
+  showToast('Menyimpan Dispatch SPB ke database...', 'info');
 
   try {
-    fetch(API_URL, {
+    const res = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'DISPATCH_OLD_CORE',
+        sessionToken: getSessionToken(),
         site: currentSite,
         coreIds: ids,
         sjSiteNumber: sjNumber,
         dateSent: sendDate
       })
     });
-  } catch (e) {}
+    const resJson = await res.json();
+    if (!res.ok || resJson.status !== 'SUCCESS') {
+      if (typeof handleAuthErrorIfNeeded === 'function') {
+        handleAuthErrorIfNeeded(resJson.message);
+      }
+      throw new Error(resJson.message || 'Gagal menyimpan Dispatch Old Core ke server.');
+    }
+  } catch (e) {
+    showToast(`Dispatch gagal disimpan: ${e.message || e}`, 'warning');
+    return;
+  }
+
+  if (typeof clearSiteSessionCache === 'function') {
+    clearSiteSessionCache(currentSite);
+  }
 
   oldCoreRegisterData.forEach(item => {
     if (selectedDispatchCoreIds.has(item.id)) {
