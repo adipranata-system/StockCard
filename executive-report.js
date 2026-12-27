@@ -1296,12 +1296,12 @@ function renderUnitSiteBadge(siteCode, enabled) {
   if (!enabled || !siteCode) return '';
   const sc = String(siteCode).toUpperCase().trim();
   if (sc === '12BBML') {
-    return `<span class="inline-block ml-1 px-1 py-0.2 rounded text-[8px] font-black bg-purple-100 text-purple-900 border border-purple-300 align-middle">12BBML</span>`;
+    return `<span style="display:inline-block;margin-left:4px;padding:1px 4px;border-radius:3px;font-size:8px;font-weight:900;background-color:#f3e8ff;color:#581c87;border:1px solid #d8b4fe;vertical-align:middle;">12BBML</span>`;
   }
   if (sc === 'WORKSHOP / NON-UNIT') {
-    return `<span class="inline-block ml-1 px-1 py-0.2 rounded text-[8px] font-black bg-slate-100 text-slate-700 border border-slate-300 align-middle">NON-UNIT</span>`;
+    return `<span style="display:inline-block;margin-left:4px;padding:1px 4px;border-radius:3px;font-size:8px;font-weight:900;background-color:#f1f5f9;color:#334155;border:1px solid #cbd5e1;vertical-align:middle;">NON-UNIT</span>`;
   }
-  return `<span class="inline-block ml-1 px-1 py-0.2 rounded text-[8px] font-black bg-blue-100 text-blue-900 border border-blue-300 align-middle">${escapeHtml(sc)}</span>`;
+  return `<span style="display:inline-block;margin-left:4px;padding:1px 4px;border-radius:3px;font-size:8px;font-weight:900;background-color:#dbeafe;color:#1e3a8a;border:1px solid #93c5fd;vertical-align:middle;">${escapeHtml(sc)}</span>`;
 }
 
 function renderExecutiveReportPreview(data) {
@@ -2009,13 +2009,13 @@ function renderExecutiveReportPreview(data) {
         ${data.hasMultiSiteUnits ? `
         <!-- Sub-Tabel Rincian Pengeluaran (OUTGOING) Terpisah per Site Unit (TTLP vs 12BBML) -->
         <div class="avoid-break mt-2.5">
-          <div class="bg-purple-900 text-white font-black text-[10px] uppercase px-2.5 py-1 border border-b-0 border-slate-800 flex items-center justify-between">
+          <div style="background-color:#581c87;color:#ffffff;" class="font-black text-[10px] uppercase px-2.5 py-1 border border-b-0 border-slate-800 flex items-center justify-between">
             <span>RINCIAN TOTAL PENGELUARAN (OUTGOING) BERDASARKAN SITE UNIT — GUDANG FISIK ${escapeHtml(data.site)}</span>
-            <span class="text-purple-200 font-mono text-[9px]">Multi-Site Breakdown</span>
+            <span style="color:#e9d5ff;" class="font-mono text-[9px]">Multi-Site Breakdown</span>
           </div>
           <table class="w-full table-fixed border-collapse border border-slate-800 text-[10px]">
             <thead>
-              <tr class="bg-purple-100 text-purple-950 font-black uppercase text-[9px]">
+              <tr style="background-color:#f3e8ff;color:#3b0764;" class="font-black uppercase text-[9px]">
                 <th style="width:16%;" class="py-1 px-1.5 border border-slate-800 text-left">Site Unit</th>
                 <th style="width:8%;" class="py-1 px-1 border border-slate-800 text-center">Tx Out</th>
                 <th style="width:13%;" class="py-1 px-1.5 border border-slate-800 text-right">Spare Part</th>
@@ -2030,7 +2030,7 @@ function renderExecutiveReportPreview(data) {
             <tbody>
               ${(data.outgoingBySiteList || []).map(s => `
                 <tr class="border-b border-slate-300">
-                  <td class="py-1 px-1.5 border border-slate-800 font-black">${escapeHtml(s.siteCode)}${renderUnitSiteBadge(s.siteCode, true)}</td>
+                  <td class="py-1 px-1.5 border border-slate-800 font-black">${s.siteCode === 'WORKSHOP / NON-UNIT' ? 'Workshop / Non-Unit' : `Site ${escapeHtml(s.siteCode)}`}${renderUnitSiteBadge(s.siteCode, true)}</td>
                   <td class="py-1 px-1 border border-slate-800 text-center font-mono">${s.txCount}</td>
                   <td class="py-1 px-1.5 border border-slate-800 text-right font-mono">${formatRupiah(s.sparePart)}</td>
                   <td class="py-1 px-1.5 border border-slate-800 text-right font-mono">${formatRupiah(s.log)}</td>
@@ -2301,11 +2301,13 @@ function renderExecutiveReportPreview(data) {
         ` : ''}
       </div>
 
-      ${optionalDailyLedgerHtml}
-      ${signatureSectionHtml}
+      <div class="avoid-break">
+        ${optionalDailyLedgerHtml}
+        ${signatureSectionHtml}
 
-      <div class="mt-3 pt-2 border-t border-slate-300 text-center text-[9.5px] text-slate-600">
-        System-generated Executive Report via <strong class="text-slate-950">Digital Stock Card System v3.0</strong> &bull; Designed &amp; Developed by <strong class="text-slate-950">Adi Pranata</strong>
+        <div class="mt-2 pt-1.5 border-t border-slate-300 text-center text-[9.5px] text-slate-600">
+          System-generated Executive Report via <strong class="text-slate-950">Digital Stock Card System v3.0</strong> &bull; Designed &amp; Developed by <strong class="text-slate-950">Adi Pranata</strong>
+        </div>
       </div>
     </div>
   `;
@@ -2442,7 +2444,10 @@ function printExecutiveReportA4Landscape() {
         .bg-rose-50, .bg-rose-50\\/70, .bg-rose-50\\/60 { background-color: #fff1f2; }
         .bg-rose-100 { background-color: #ffe4e6; }
         .bg-rose-200 { background-color: #fecdd3; }
+        .bg-blue-100 { background-color: #dbeafe; }
         .bg-blue-200 { background-color: #bfdbfe; }
+        .bg-purple-100 { background-color: #f3e8ff; }
+        .bg-purple-900 { background-color: #581c87 !important; color: #ffffff !important; }
 
         /* Typography */
         .font-sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
