@@ -223,9 +223,9 @@ function applyUserSession(user) {
   // Deteksi wewenang role VIEWER, STOREMAN, ADMIN & SUPERUSER
   const isViewer = roleUpper === 'VIEWER' || roleUpper.includes('VIEWER');
   const isStoreman = roleUpper === 'STOREMAN' || roleUpper.includes('STOREMAN');
-  const isSuper = roleUpper.includes('SUPER') || siteUpper === 'ALL' || roleUpper.includes('PLANNER');
+  const isSuper = roleUpper.includes('SUPERADMIN') || siteUpper === 'ALL';
   const isStrictSuperadmin = roleUpper === 'SUPERADMIN' || roleUpper.includes('SUPERADMIN');
-  const canImportOdoo = !isViewer && !isStoreman && (roleUpper === 'ADMIN' || isSuper);
+  const canImportOdoo = !isViewer && !isStoreman && (roleUpper === 'ADMIN' || isStrictSuperadmin);
 
   // Penerapan Isolasi Khusus Role VIEWER, STOREMAN & Eksklusivitas SUPERADMIN
   const importBtn = document.getElementById('headerImportBtn');
@@ -244,7 +244,7 @@ function applyUserSession(user) {
     // Kunci tampilan ke Active Stock Card murni
     switchAppTab('new-part');
   } else {
-    // Tombol Import hanya tampil untuk ADMIN, SUPERVISOR, dan SUPERADMIN (STOREMAN disembunyikan)
+    // Tombol Import hanya tampil untuk ADMIN dan SUPERADMIN (STOREMAN & VIEWER disembunyikan)
     if (importBtn) {
       if (canImportOdoo) {
         importBtn.classList.remove('hidden');
@@ -356,7 +356,7 @@ function updateSiteVisuals() {
 function switchSite(siteKey) {
   const roleUpper = String(currentUser?.role || '').toUpperCase();
   const siteUpper = String(currentUser?.site || '').toUpperCase();
-  const isSuper = roleUpper.includes('SUPER') || siteUpper === 'ALL' || roleUpper.includes('PLANNER');
+  const isSuper = roleUpper.includes('SUPERADMIN') || siteUpper === 'ALL';
 
   if (!isSuper && siteUpper !== siteKey) {
     showToast('Access restricted to your assigned site.', 'warning');
@@ -644,9 +644,9 @@ let stagedUploadFile = null;
 let stagedRawRows = null;
 
 function openUploadModal() {
-  // Pengaman: Hanya ADMIN, SUPERVISOR, dan SUPERADMIN yang boleh membuka modal import (STOREMAN & VIEWER dilarang)
+  // Pengaman: Hanya ADMIN dan SUPERADMIN yang boleh membuka modal import (STOREMAN & VIEWER dilarang)
   const roleUpper = String(currentUser?.role || '').toUpperCase().trim();
-  const isAllowed = roleUpper === 'ADMIN' || roleUpper.includes('SUPER') || roleUpper.includes('PLANNER');
+  const isAllowed = roleUpper === 'ADMIN' || roleUpper.includes('SUPERADMIN');
   if (!isAllowed) {
     showToast(`Import action is restricted for ${roleUpper || 'this'} role.`, 'warning');
     return;

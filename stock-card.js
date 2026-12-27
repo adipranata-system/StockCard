@@ -28,17 +28,27 @@ function renderStockCard() {
   const inp = document.getElementById('partComboboxInput');
   const noticeElem = document.getElementById('cardMutasiLimitNotice');
 
+  const crossNameElem = document.getElementById('crossSiteName');
+  const crossQtyElem = document.getElementById('crossSiteQty');
+  const crossUomElem = document.getElementById('crossSiteUom');
+  const crossBinElem = document.getElementById('crossSiteBin');
+
   if (currentPartIndex === -1 || !masterStockData || masterStockData.length === 0) {
     if (pnElem) pnElem.textContent = '[SELECT PART NUMBER]';
     if (descElem) descElem.textContent = 'Type in search box or click dropdown above to open active stock card.';
+    if (uomElem) uomElem.textContent = '-';
     if (binElem) binElem.textContent = '--';
     if (balElem) balElem.textContent = '0';
-    if (unitElem) unitElem.textContent = 'PC';
+    if (unitElem) unitElem.textContent = '-';
     if (begElem) begElem.textContent = '0';
     if (inElem) inElem.textContent = '0';
     if (outElem) outElem.textContent = '0';
+    if (crossNameElem) crossNameElem.textContent = currentSite === 'TNPN' ? 'Site TTLP' : 'Site TNPN';
+    if (crossQtyElem) crossQtyElem.textContent = '-';
+    if (crossUomElem) crossUomElem.textContent = '';
+    if (crossBinElem) crossBinElem.textContent = '--';
     if (inp) inp.value = '';
-    if (noticeElem) noticeElem.textContent = '*Please select an item above to display mutation history.';
+    if (noticeElem) noticeElem.textContent = '*Please select an item above to display stock movement history.';
     if (balBox) {
       balBox.className = "bg-slate-700 text-white border-2 border-slate-900 rounded-2xl px-4 sm:px-6 py-2 text-center sm:text-right shadow-md min-w-[130px]";
     }
@@ -65,12 +75,10 @@ function renderStockCard() {
   if (inElem) inElem.textContent = item.incoming;
   if (outElem) outElem.textContent = item.outgoing;
 
-  const crossNameElem = document.getElementById('crossSiteName');
-  const crossQtyElem = document.getElementById('crossSiteQty');
-  const crossBinElem = document.getElementById('crossSiteBin');
   if (item.otherSiteStock) {
     if (crossNameElem) crossNameElem.textContent = `Site ${item.otherSiteStock.site}`;
     if (crossQtyElem) crossQtyElem.textContent = item.otherSiteStock.qty;
+    if (crossUomElem) crossUomElem.textContent = item.uom || 'PC';
     if (crossBinElem) crossBinElem.textContent = item.otherSiteStock.bin;
   }
 
