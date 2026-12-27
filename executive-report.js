@@ -919,17 +919,6 @@ async function loadExecutiveReportData() {
       })
       .sort((a, b) => b.totalCost - a.totalCost);
 
-    // Rekap Pengeluaran (OUTGOING) per Site Unit (otomatis mendeteksi multi-site seperti TTLP + 12BBML)
-    const outgoingBySiteList = Array.from(outgoingBySiteMap.values())
-      .map(s => ({
-        ...s,
-        sharePct: totals.outValue > 0 ? ((s.totalValue / totals.outValue) * 100).toFixed(1) : '0.0'
-      }))
-      .sort((a, b) => b.totalValue - a.totalValue);
-
-    const activeEquipmentSites = outgoingBySiteList.filter(s => s.siteCode !== 'WORKSHOP / NON-UNIT');
-    const hasMultiSiteUnits = activeEquipmentSites.length > 1 || outgoingBySiteList.some(s => s.siteCode === '12BBML');
-
     // Pareto 80/20: Top 10 High-Value Inventory
     const totalFilteredEndVal = allStockItemRows.reduce((s, r) => s + r.endValue, 0);
     let cumEndVal = 0;
@@ -997,6 +986,17 @@ async function loadExecutiveReportData() {
 
     // Selaraskan persamaan akuntansi agregat (Beg + In - Out = End) agar bebas selisih pembulatan per baris
     totals.begValue = Math.max(0, totals.endValue - totals.inValue + totals.outValue);
+
+    // Rekap Pengeluaran (OUTGOING) per Site Unit (otomatis mendeteksi multi-site seperti TTLP + 12BBML)
+    const outgoingBySiteList = Array.from(outgoingBySiteMap.values())
+      .map(s => ({
+        ...s,
+        sharePct: totals.outValue > 0 ? ((s.totalValue / totals.outValue) * 100).toFixed(1) : '0.0'
+      }))
+      .sort((a, b) => b.totalValue - a.totalValue);
+
+    const activeEquipmentSites = outgoingBySiteList.filter(s => s.siteCode !== 'WORKSHOP / NON-UNIT');
+    const hasMultiSiteUnits = activeEquipmentSites.length > 1 || outgoingBySiteList.some(s => s.siteCode === '12BBML');
 
     // Tentukan indeks bulan pertama yang menampilkan Ending Stock Balance (1 bulan sebelum transaksi pertama)
     let startBalanceMonthIdx = 0;
