@@ -496,7 +496,8 @@ async function loadExecutiveReportData() {
         equipMetaMap.set(uid, {
           unitId: eq.unitId,
           model: eq.model || '-',
-          jenis: eq.jenis || 'OTHER EQUIPMENT'
+          jenis: eq.jenis || 'OTHER EQUIPMENT',
+          siteCode: String(eq.siteCode || currentSite).toUpperCase().trim()
         });
       }
     });
@@ -555,6 +556,8 @@ async function loadExecutiveReportData() {
     const unitCostMap = new Map();
     // Peta Rekap Cost per Jenis Unit (Model digabung dengan koma)
     const unitTypeGroupMap = new Map();
+    // Peta Rekap Pengeluaran (OUTGOING) per Site Unit (misal TTLP vs 12BBML)
+    const outgoingBySiteMap = new Map();
 
     // Indikator Kesehatan Stok (Active Moving vs Non-Moving/Static)
     const stockHealth = {
@@ -654,15 +657,43 @@ async function loadExecutiveReportData() {
 
           // 2. Akumulasi Analisa Cost per Unit & Jenis Unit (OUT)
           // Pengecualian: Pengeluaran kategori LOG ke WORKSHOP tidak dimasukkan ke Bab III
+          let txUnitSiteCode = '';
           if (outQ > 0 && (catFilter === 'ALL' || meta.category === catFilter)) {
             const rawUnit = String(h.unit || 'GENERAL / NON-UNIT').trim().toUpperCase();
             const isWorkshopTarget = rawUnit === 'WORKSHOP' || rawUnit.startsWith('WORKSHOP ');
+            const matchedEquip = equipMetaMap.get(rawUnit);
+            txUnitSiteCode = matchedEquip ? matchedEquip.siteCode : (isWorkshopTarget || rawUnit === '-' || rawUnit === 'GENERAL / NON-UNIT' ? 'WORKSHOP / NON-UNIT' : currentSite);
+
+            // Akumulasi total OUTGOING per Site Unit (mencakup seluruh OUT agar 100% rekonsiliasi dengan Bab II-A)
+            if (!outgoingBySiteMap.has(txUnitSiteCode)) {
+              outgoingBySiteMap.set(txUnitSiteCode, {
+                siteCode: txUnitSiteCode,
+                txCount: 0,
+                outQty: 0,
+                sparePart: 0,
+                log: 0,
+                tyre: 0,
+                hoseFitting: 0,
+                others: 0,
+                totalValue: 0
+              });
+            }
+            const siteOutObj = outgoingBySiteMap.get(txUnitSiteCode);
+            siteOutObj.txCount += 1;
+            siteOutObj.outQty += outQ;
+            if (meta.category === 'SPARE PART') siteOutObj.sparePart += txVal;
+            else if (meta.category === 'LOG') siteOutObj.log += txVal;
+            else if (meta.category === 'TYRE') siteOutObj.tyre += txVal;
+            else if (meta.category === 'HOSE & FITTING') siteOutObj.hoseFitting += txVal;
+            else siteOutObj.others += txVal;
+            siteOutObj.totalValue += txVal;
 
             if (!(meta.category === 'LOG' && isWorkshopTarget)) {
-              const eqInfo = equipMetaMap.get(rawUnit) || {
+              const eqInfo = matchedEquip || {
                 unitId: rawUnit,
                 model: rawUnit === '-' ? 'GENERAL WORKSHOP' : '-',
-                jenis: rawUnit === '-' ? 'WORKSHOP / GENERAL' : 'INFRASTRUCTURE / NON-UNIT'
+                jenis: rawUnit === '-' ? 'WORKSHOP / GENERAL' : 'INFRASTRUCTURE / NON-UNIT',
+                siteCode: txUnitSiteCode
               };
 
               if (!unitCostMap.has(rawUnit)) {
@@ -670,6 +701,7 @@ async function loadExecutiveReportData() {
                   unitId: rawUnit,
                   model: eqInfo.model,
                   jenis: eqInfo.jenis,
+                  siteCode: eqInfo.siteCode,
                   mrSet: new Set(),
                   sparePart: 0,
                   log: 0,
@@ -717,6 +749,7 @@ async function loadExecutiveReportData() {
               desc: desc,
               category: meta.category,
               unitOrVendor: inQ > 0 ? (h.mechanic || '-') : (h.unit || '-'),
+              unitSiteCode: inQ > 0 ? '' : txUnitSiteCode,
               qty: txQty,
               uom: uom,
               unitCost: meta.unitCost,
@@ -886,6 +919,17 @@ async function loadExecutiveReportData() {
       })
       .sort((a, b) => b.totalCost - a.totalCost);
 
+    // Rekap Pengeluaran (OUTGOING) per Site Unit (otomatis mendeteksi multi-site seperti TTLP + 12BBML)
+    const outgoingBySiteList = Array.from(outgoingBySiteMap.values())
+      .map(s => ({
+        ...s,
+        sharePct: totals.outValue > 0 ? ((s.totalValue / totals.outValue) * 100).toFixed(1) : '0.0'
+      }))
+      .sort((a, b) => b.totalValue - a.totalValue);
+
+    const activeEquipmentSites = outgoingBySiteList.filter(s => s.siteCode !== 'WORKSHOP / NON-UNIT');
+    const hasMultiSiteUnits = activeEquipmentSites.length > 1 || outgoingBySiteList.some(s => s.siteCode === '12BBML');
+
     // Pareto 80/20: Top 10 High-Value Inventory
     const totalFilteredEndVal = allStockItemRows.reduce((s, r) => s + r.endValue, 0);
     let cumEndVal = 0;
@@ -1003,6 +1047,8 @@ async function loadExecutiveReportData() {
       },
       totals: totals,
       stockHealth: stockHealth,
+      outgoingBySiteList: outgoingBySiteList,
+      hasMultiSiteUnits: hasMultiSiteUnits,
       incomingChannelSummary: incomingChannelSummary,
       top10IncomingSources: top10IncomingSources,
       top10UnitsByCost: top10UnitsByCost,
@@ -1056,7 +1102,7 @@ async function loadExecutiveReportData() {
  * Mesin Analisa Lokal Berbasis Aturan (Smart Rule Engine)
  */
 function buildSmartRuleExecutiveSummary(ctx) {
-  const { site, fromDate, toDate, excludeFuel, summaryList, totals, stockHealth, top10UnitsByCost, top10Consumption, dispatchedOldCores } = ctx;
+  const { site, fromDate, toDate, excludeFuel, summaryList, totals, stockHealth, outgoingBySiteList, hasMultiSiteUnits, top10UnitsByCost, top10Consumption, dispatchedOldCores } = ctx;
   const netDelta = totals.inValue - totals.outValue;
   const netDirection = netDelta >= 0
     ? `kenaikan bersih nilai persediaan sebesar <strong>+${formatRupiah(netDelta)}</strong>`
@@ -1081,10 +1127,14 @@ function buildSmartRuleExecutiveSummary(ctx) {
   const totalCoreSentQty = (dispatchedOldCores || []).reduce((acc, c) => acc + (parseFloat(c.qty) || 1), 0);
   const scopeNote = excludeFuel ? ' (<em>Non-Fuel / Tanpa Solar</em>)' : ' (<em>Termasuk Solar/Fuel</em>)';
 
+  const siteBreakdownSentence = (hasMultiSiteUnits && Array.isArray(outgoingBySiteList) && outgoingBySiteList.length > 0)
+    ? ` Rincian pengeluaran gudang fisik ${site} terdistribusi ke: ${outgoingBySiteList.map(s => `<strong>${s.siteCode}</strong> ${formatRupiah(s.totalValue)} (${s.sharePct}%)`).join(', ')}.`
+    : '';
+
   return `
     <ul class="list-disc pl-5 space-y-1.5 text-slate-800">
       <li>
-        <strong>Posisi Valuasi &amp; Kesehatan Stok (Site ${site}${scopeNote}):</strong> Periode <strong>${formatDateIndo(fromDate)} s/d ${formatDateIndo(toDate)}</strong> mencatat saldo persediaan akhir sebesar <strong>${formatRupiah(totals.endValue)}</strong> (masuk <strong>+${formatRupiah(totals.inValue)}</strong>, keluar <strong>-${formatRupiah(totals.outValue)}</strong>; ${netDirection}). Proporsi stok pasif (<em>non-moving</em>) tercatat sebesar <strong>${nonMovingPct}%</strong> (<strong>${formatRupiah(stockHealth?.nonMovingEndValue || 0)}</strong>).
+        <strong>Posisi Valuasi &amp; Kesehatan Stok (Site ${site}${scopeNote}):</strong> Periode <strong>${formatDateIndo(fromDate)} s/d ${formatDateIndo(toDate)}</strong> mencatat saldo persediaan akhir sebesar <strong>${formatRupiah(totals.endValue)}</strong> (masuk <strong>+${formatRupiah(totals.inValue)}</strong>, keluar <strong>-${formatRupiah(totals.outValue)}</strong>; ${netDirection}).${siteBreakdownSentence} Proporsi stok pasif (<em>non-moving</em>) tercatat sebesar <strong>${nonMovingPct}%</strong> (<strong>${formatRupiah(stockHealth?.nonMovingEndValue || 0)}</strong>).
       </li>
       <li>
         <strong>Dominasi Kategori &amp; Serapan Biaya Unit:</strong> Kelompok <strong>${topGroup.group}</strong> mendominasi aset gudang sebesar <strong>${topGroupShare}%</strong> (<strong>${formatRupiah(topGroup.endValue)}</strong>). ${topUnitText} ${topCostText ? `Komponen dengan beban biaya tertinggi meliputi ${topCostText}.` : ''}
@@ -1130,6 +1180,11 @@ async function generateExecutiveAiWithGemini() {
         endingValue: d.totals.endValue
       },
       stockHealth: d.stockHealth,
+      outgoingBySite: d.hasMultiSiteUnits ? (d.outgoingBySiteList || []).map(s => ({
+        siteCode: s.siteCode,
+        totalOutIDR: s.totalValue,
+        sharePct: s.sharePct
+      })) : undefined,
       categories: d.summaryList.map(g => ({
         group: g.group,
         skuCount: g.itemCount,
@@ -1237,6 +1292,18 @@ function renderChapterGuideBox(guideText) {
 /**
  * Render pratinjau dokumen laporan eksekutif sesuai Mode yang dipilih
  */
+function renderUnitSiteBadge(siteCode, enabled) {
+  if (!enabled || !siteCode) return '';
+  const sc = String(siteCode).toUpperCase().trim();
+  if (sc === '12BBML') {
+    return `<span class="inline-block ml-1 px-1 py-0.2 rounded text-[8px] font-black bg-purple-100 text-purple-900 border border-purple-300 align-middle">12BBML</span>`;
+  }
+  if (sc === 'WORKSHOP / NON-UNIT') {
+    return `<span class="inline-block ml-1 px-1 py-0.2 rounded text-[8px] font-black bg-slate-100 text-slate-700 border border-slate-300 align-middle">NON-UNIT</span>`;
+  }
+  return `<span class="inline-block ml-1 px-1 py-0.2 rounded text-[8px] font-black bg-blue-100 text-blue-900 border border-blue-300 align-middle">${escapeHtml(sc)}</span>`;
+}
+
 function renderExecutiveReportPreview(data) {
   const container = document.getElementById('execPaperPreviewContainer');
   if (!container) return;
@@ -1363,7 +1430,7 @@ function renderExecutiveReportPreview(data) {
                   <td class="py-1 px-1.5 border border-slate-800 font-mono font-bold break-words">${tx.docNo}</td>
                   <td class="py-1 px-1.5 border border-slate-800 font-mono font-bold break-words">${tx.cleanPn}</td>
                   <td class="py-1 px-1.5 border border-slate-800 break-words">${tx.desc}</td>
-                  <td class="py-1 px-1.5 border border-slate-800 font-semibold break-words">${tx.unitOrVendor}</td>
+                  <td class="py-1 px-1.5 border border-slate-800 font-semibold break-words">${escapeHtml(tx.unitOrVendor)}${tx.type === 'OUT' ? renderUnitSiteBadge(tx.unitSiteCode, data.hasMultiSiteUnits) : ''}</td>
                   <td class="py-1 px-1 border border-slate-800 text-right font-mono font-bold whitespace-nowrap">${tx.qty} ${tx.uom}</td>
                   <td class="py-1 px-1.5 border border-slate-800 text-right font-mono font-bold whitespace-nowrap">${formatRupiah(tx.totalValue)}</td>
                 </tr>
@@ -1647,7 +1714,7 @@ function renderExecutiveReportPreview(data) {
     : data.top10UnitsByCost.map((u, idx) => `
       <tr class="border-b border-slate-400 text-[10px]">
         <td class="py-1 px-1 border border-slate-800 text-center font-mono font-bold">${idx + 1}</td>
-        <td class="py-1 px-1.5 border border-slate-800 font-mono font-black text-slate-950 break-words">${u.unitId}</td>
+        <td class="py-1 px-1.5 border border-slate-800 font-mono font-black text-slate-950 break-words">${escapeHtml(u.unitId)}${renderUnitSiteBadge(u.siteCode, data.hasMultiSiteUnits)}</td>
         <td class="py-1 px-1.5 border border-slate-800 font-semibold text-slate-700 break-words">${u.model} <span class="text-[9px] text-slate-500">(${u.jenis})</span></td>
         <td class="py-1 px-1.5 border border-slate-800 text-right font-mono whitespace-nowrap">${formatRupiah(u.sparePart)}</td>
         <td class="py-1 px-1.5 border border-slate-800 text-right font-mono whitespace-nowrap">${formatRupiah(u.log)}</td>
@@ -1938,6 +2005,53 @@ function renderExecutiveReportPreview(data) {
             </div>
           </div>
         </div>
+
+        ${data.hasMultiSiteUnits ? `
+        <!-- Sub-Tabel Rincian Pengeluaran (OUTGOING) Terpisah per Site Unit (TTLP vs 12BBML) -->
+        <div class="avoid-break mt-2.5">
+          <div class="bg-purple-900 text-white font-black text-[10px] uppercase px-2.5 py-1 border border-b-0 border-slate-800 flex items-center justify-between">
+            <span>RINCIAN TOTAL PENGELUARAN (OUTGOING) BERDASARKAN SITE UNIT — GUDANG FISIK ${escapeHtml(data.site)}</span>
+            <span class="text-purple-200 font-mono text-[9px]">Multi-Site Breakdown</span>
+          </div>
+          <table class="w-full table-fixed border-collapse border border-slate-800 text-[10px]">
+            <thead>
+              <tr class="bg-purple-100 text-purple-950 font-black uppercase text-[9px]">
+                <th style="width:16%;" class="py-1 px-1.5 border border-slate-800 text-left">Site Unit</th>
+                <th style="width:8%;" class="py-1 px-1 border border-slate-800 text-center">Tx Out</th>
+                <th style="width:13%;" class="py-1 px-1.5 border border-slate-800 text-right">Spare Part</th>
+                <th style="width:11%;" class="py-1 px-1.5 border border-slate-800 text-right">LOG</th>
+                <th style="width:12%;" class="py-1 px-1.5 border border-slate-800 text-right">Tyre</th>
+                <th style="width:12%;" class="py-1 px-1.5 border border-slate-800 text-right">Hose &amp; Fit</th>
+                <th style="width:10%;" class="py-1 px-1.5 border border-slate-800 text-right">Others</th>
+                <th style="width:12%;" class="py-1 px-1.5 border border-slate-800 text-right bg-rose-100">Total Outgoing</th>
+                <th style="width:6%;" class="py-1 px-1 border border-slate-800 text-center">Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(data.outgoingBySiteList || []).map(s => `
+                <tr class="border-b border-slate-300">
+                  <td class="py-1 px-1.5 border border-slate-800 font-black">${escapeHtml(s.siteCode)}${renderUnitSiteBadge(s.siteCode, true)}</td>
+                  <td class="py-1 px-1 border border-slate-800 text-center font-mono">${s.txCount}</td>
+                  <td class="py-1 px-1.5 border border-slate-800 text-right font-mono">${formatRupiah(s.sparePart)}</td>
+                  <td class="py-1 px-1.5 border border-slate-800 text-right font-mono">${formatRupiah(s.log)}</td>
+                  <td class="py-1 px-1.5 border border-slate-800 text-right font-mono">${formatRupiah(s.tyre)}</td>
+                  <td class="py-1 px-1.5 border border-slate-800 text-right font-mono">${formatRupiah(s.hoseFitting)}</td>
+                  <td class="py-1 px-1.5 border border-slate-800 text-right font-mono">${formatRupiah(s.others)}</td>
+                  <td class="py-1 px-1.5 border border-slate-800 text-right font-mono font-black text-rose-950 bg-rose-50/70">${formatRupiah(s.totalValue)}</td>
+                  <td class="py-1 px-1 border border-slate-800 text-center font-mono font-bold">${s.sharePct}%</td>
+                </tr>
+              `).join('')}
+            </tbody>
+            <tfoot>
+              <tr class="bg-slate-900 text-white font-mono font-black text-[10px]">
+                <td colspan="7" class="py-1.5 px-2 border border-slate-800 text-right uppercase">TOTAL OUTGOING GUDANG ${escapeHtml(data.site)} (COCOK DENGAN BAB II-A)</td>
+                <td class="py-1.5 px-1.5 border border-slate-800 text-right text-rose-300 whitespace-nowrap">${formatRupiah(data.totals.outValue)}</td>
+                <td class="py-1.5 px-1 border border-slate-800 text-center">100%</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        ` : ''}
       </div>
 
       ${ytdMonthlySectionHtml}
