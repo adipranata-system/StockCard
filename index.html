@@ -258,6 +258,29 @@
   </div>
 
   <!-- ============================================================== -->
+  <!-- MODAL: KONFIRMASI HAPUS CACHE (KHUSUS SUPERADMIN)              -->
+  <!-- ============================================================== -->
+  <div id="clearCacheConfirmModal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+    <div class="bg-slate-900 border-2 border-cyan-500 rounded-3xl max-w-sm w-full p-6 text-center space-y-4 shadow-2xl">
+      <div class="w-14 h-14 bg-cyan-500/20 text-cyan-400 rounded-2xl flex items-center justify-center text-2xl mx-auto border border-cyan-500/30">
+        <i class="fa-solid fa-broom"></i>
+      </div>
+      <div>
+        <h3 class="text-lg font-black text-white">Hapus Cache &amp; Sinkron Ulang?</h3>
+        <p class="text-xs text-slate-300 mt-1">Cache server (KV / GAS) dan cache data browser akan dibersihkan, lalu data terbaru ditarik ulang dari database. Sesi login Anda tetap aktif.</p>
+      </div>
+      <div class="flex gap-2 pt-2">
+        <button type="button" onclick="closeClearCacheModal()" class="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs sm:text-sm">
+          Batal
+        </button>
+        <button type="button" id="btnConfirmClearCache" onclick="executeClearCache()" class="flex-1 py-3 bg-cyan-600 hover:bg-cyan-500 text-white font-black rounded-xl text-xs sm:text-sm transition-all">
+          Ya, Hapus Cache
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
   <!-- MODAL CONFIRM LOGOUT (ANTI-BLOCK MOBILE)                       -->
   <!-- ============================================================== -->
   <div id="logoutConfirmModal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 hidden">
@@ -324,6 +347,12 @@
           <button onclick="toggleQuickSearchModal()" title="Search Item (F2)" class="w-10 h-10 sm:w-auto sm:h-auto sm:px-3 sm:py-2.5 bg-slate-800 hover:bg-slate-700 active:bg-slate-900 text-amber-300 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 border border-slate-700 transition-all shadow-sm">
             <i class="fa-solid fa-magnifying-glass text-sm"></i>
             <span class="hidden md:inline">Search (F2)</span>
+          </button>
+
+          <!-- Hapus Cache (Khusus SUPERADMIN - Hidden secara default) -->
+          <button id="headerClearCacheBtn" type="button" onclick="handleClearCache()" class="hidden w-10 h-10 sm:w-auto sm:h-auto sm:px-3 sm:py-2.5 bg-cyan-700 hover:bg-cyan-600 active:bg-cyan-800 text-white rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 border border-cyan-500 transition-all shadow-sm" title="Hapus Cache Server & Browser (SUPERADMIN)">
+            <i class="fa-solid fa-broom text-sm"></i>
+            <span class="hidden md:inline">Hapus Cache</span>
           </button>
 
           <!-- Upload Odoo (Diberi ID agar dapat disembunyikan untuk Role VIEWER) -->
@@ -1402,7 +1431,7 @@
         </button>
       </div>
 
-      <form id="formOldCore" onsubmit="saveNewOldCore(event)" class="p-5 space-y-4">
+      <form id="formOldCore" onsubmit="saveNewOldCore(event)" novalidate class="p-5 space-y-4">
         <!-- Combobox SPB SKHQ -->
         <div class="relative">
           <label class="block text-xs sm:text-sm font-bold text-slate-800 uppercase mb-1 flex items-center justify-between">
@@ -1526,7 +1555,7 @@
             <input type="number" id="inputCoreQty" value="1" min="1" required class="w-full bg-white border-2 border-slate-300 rounded-xl px-3 py-2.5 text-xl font-mono font-black text-center focus:border-orange-500 focus:ring-2 focus:ring-orange-400/30 enter-nav">
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Pallet / Storage Bin Location</label>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Pallet / Storage Bin Location *</label>
             <input type="text" id="inputCoreBin" placeholder="e.g. PALET-CORE-01" value="PALET-CORE-01" class="w-full bg-white border-2 border-slate-300 rounded-xl px-3 py-2.5 text-sm sm:text-base font-semibold uppercase focus:border-orange-500 focus:ring-2 focus:ring-orange-400/30 enter-nav">
           </div>
         </div>
@@ -1534,7 +1563,7 @@
         <!-- Foto Fisik Barang DENGAN TAP-TO-ZOOM PREVIEW -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Physical Component Photo</label>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Physical Component Photo *</label>
             
             <div id="photoEmptyState" class="grid grid-cols-2 gap-2">
               <button 
@@ -1583,7 +1612,7 @@
           </div>
 
           <div>
-            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Damage Condition / Remarks</label>
+            <label class="block text-xs font-bold text-slate-700 uppercase mb-1">Damage Condition / Remarks *</label>
             <input type="text" id="inputCoreRemark" placeholder="e.g. Armature burnt, housing intact" class="w-full bg-white border-2 border-slate-300 rounded-xl px-3 py-2.5 text-xs sm:text-sm font-medium focus:border-orange-500 focus:ring-2 focus:ring-orange-400/30 enter-nav">
           </div>
         </div>

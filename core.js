@@ -229,14 +229,16 @@ function applyUserSession(user) {
 
   // Penerapan Isolasi Khusus Role VIEWER, STOREMAN & Eksklusivitas SUPERADMIN
   const importBtn = document.getElementById('headerImportBtn');
+  const clearCacheBtn = document.getElementById('headerClearCacheBtn');
   const tabSwitcher = document.getElementById('mainTabSwitcherContainer');
   const execTabBtn = document.getElementById('tabBtnExecutiveReport');
   const fastMovingBtn = document.getElementById('btnFastMovingRestock');
   const canViewFastMoving = !isViewer && (roleUpper === 'ADMIN' || isStrictSuperadmin);
 
   if (isViewer) {
-    // Sembunyikan Tombol Import Odoo, Bilah Tab Switcher, dan Tab Executive Report
+    // Sembunyikan Tombol Import Odoo, Hapus Cache, Bilah Tab Switcher, dan Tab Executive Report
     if (importBtn) importBtn.classList.add('hidden');
+    if (clearCacheBtn) clearCacheBtn.classList.add('hidden');
     if (tabSwitcher) tabSwitcher.classList.add('hidden');
     if (execTabBtn) execTabBtn.classList.add('hidden');
     if (fastMovingBtn) fastMovingBtn.classList.add('hidden');
@@ -250,6 +252,14 @@ function applyUserSession(user) {
         importBtn.classList.remove('hidden');
       } else {
         importBtn.classList.add('hidden');
+      }
+    }
+    // Tombol Hapus Cache hanya tampil untuk SUPERADMIN
+    if (clearCacheBtn) {
+      if (isStrictSuperadmin) {
+        clearCacheBtn.classList.remove('hidden');
+      } else {
+        clearCacheBtn.classList.add('hidden');
       }
     }
     if (tabSwitcher) tabSwitcher.classList.remove('hidden');
@@ -287,6 +297,74 @@ function applyUserSession(user) {
   fetchSiteData(currentSite);
 }
 
+function handleClearCache() {
+  const roleUpper = String(currentUser?.role || '').toUpperCase().trim();
+  if (!roleUpper.includes('SUPERADMIN') && !roleUpper.includes('SUPER_ADMIN')) {
+    showToast('Akses ditolak: Hanya SUPERADMIN yang dapat menghapus cache.', 'warning');
+    return;
+  }
+  const modal = document.getElementById('clearCacheConfirmModal');
+  if (modal) modal.classList.remove('hidden');
+}
+
+function closeClearCacheModal() {
+  const modal = document.getElementById('clearCacheConfirmModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+async function executeClearCache() {
+  const roleUpper = String(currentUser?.role || '').toUpperCase().trim();
+  if (!roleUpper.includes('SUPERADMIN') && !roleUpper.includes('SUPER_ADMIN')) {
+    closeClearCacheModal();
+    showToast('Akses ditolak: Hanya SUPERADMIN yang dapat menghapus cache.', 'warning');
+    return;
+  }
+
+  const btn = document.getElementById('btnConfirmClearCache');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner animate-spin mr-1"></i> Membersihkan...';
+  }
+
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'CLEAR_CACHE',
+        sessionToken: getSessionToken(),
+        site: currentSite
+      })
+    });
+    const json = await res.json();
+    if (!res.ok || json.status !== 'SUCCESS') {
+      handleAuthErrorIfNeeded(json.message);
+      throw new Error(json.message || 'Gagal menghapus cache server.');
+    }
+
+    // Bersihkan cache data lokal browser TANPA menyentuh sesi login/token/tema user
+    clearSiteSessionCache();
+    allHistoriesLoadedSite = null;
+    partValuationMetaMap = {};
+    partValuationLoadedSite = null;
+    lastExecutiveComputedData = null;
+    if (Array.isArray(masterStockData)) {
+      masterStockData.forEach(p => { p.historyLoaded = false; });
+    }
+
+    closeClearCacheModal();
+    await fetchSiteData(currentSite, true);
+    showToast(`Cache server & browser dibersihkan. Data Site ${currentSite} disinkronkan ulang!`, 'success');
+  } catch (err) {
+    showToast(`Hapus Cache gagal: ${err.message || err}`, 'warning');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = 'Ya, Hapus Cache';
+    }
+  }
+}
+
 function handleLogout() {
   const modal = document.getElementById('logoutConfirmModal');
   if (modal) modal.classList.remove('hidden');
@@ -307,10 +385,12 @@ function executeLogout() {
 
   // Reset Elemen Tampilan ke Kondisi Standar
   const importBtn = document.getElementById('headerImportBtn');
+  const clearCacheBtn = document.getElementById('headerClearCacheBtn');
   const tabSwitcher = document.getElementById('mainTabSwitcherContainer');
   const execTabBtn = document.getElementById('tabBtnExecutiveReport');
   const fastMovingBtn = document.getElementById('btnFastMovingRestock');
   if (importBtn) importBtn.classList.remove('hidden');
+  if (clearCacheBtn) clearCacheBtn.classList.add('hidden');
   if (tabSwitcher) tabSwitcher.classList.remove('hidden');
   if (execTabBtn) execTabBtn.classList.add('hidden');
   if (fastMovingBtn) fastMovingBtn.classList.add('hidden');
