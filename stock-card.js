@@ -514,11 +514,12 @@ function doesStockItemMatchCriticalRule(stockItem, rule) {
   const combined = `${pn} ${desc}`;
   const kategori = String(rule.kategori || '').toUpperCase().trim();
 
-  // Pengecualian khusus kategori TYRE agar O-Ring / Flap / Repair tunggal tidak terhitung sebagai ban utuh,
-  // namun tetap meloloskan ban utuh paket (contoh: "TYRE SET (INCLUDE TUBE & FLAP)")
+  // Pengecualian khusus kategori TYRE agar O-Ring / Flap / Repair Kit tidak terhitung sebagai ban utuh,
+  // namun tetap meloloskan ban utuh paket ("TYRE SET") dan ban repair/vulkanisir ("-REP" / "TYRE REPAIR")
   if (kategori === 'TYRE') {
     const isCompleteTyreSet = /\b(TYRE\s*SET|TIRE\s*SET|INCLUDE\s*TUBE|INC\.?\s*TUBE)\b/.test(combined);
-    if (!isCompleteTyreSet && /\b(O-RING|ORING|FLAP|PENTIL|VALVE CORE|REPAIR|PATCH|INNER TUBE|BAN DALAM)\b/.test(combined)) {
+    const isRepairedTyre = /(^|[^A-Z0-9])REP([^A-Z0-9]|$)/.test(pn) || /\bTYRE\s+REPAIR\b/.test(combined);
+    if (!isCompleteTyreSet && !isRepairedTyre && /\b(O-RING|ORING|FLAP|PENTIL|VALVE CORE|REPAIR|PATCH|INNER TUBE|BAN DALAM)\b/.test(combined)) {
       return false;
     }
   }
