@@ -1200,22 +1200,77 @@ function selectUnitFromCombobox(unitIdVal) {
 
 async function saveNewOldCore(e) {
   e.preventDefault();
-  const sj = selectedSkhqValue || document.getElementById('skhqComboboxInput').value.trim() || 'SPB-MANUAL';
-  const dt = document.getElementById('inputCoreDate').value;
-  const unit = document.getElementById('inputCoreUnit').value.trim().toUpperCase();
-  const pn = document.getElementById('inputCorePart').value.trim();
-  const desc = document.getElementById('inputCoreDesc').value.trim();
-  const qty = parseInt(document.getElementById('inputCoreQty').value) || 1;
-  const bin = document.getElementById('inputCoreBin').value.trim() || 'PALET-CORE-01';
-  const remark = document.getElementById('inputCoreRemark').value.trim() || 'Received from mechanic';
 
+  const skhqInp = document.getElementById('skhqComboboxInput');
+  const dtInp = document.getElementById('inputCoreDate');
+  const unitInp = document.getElementById('inputCoreUnit');
+  const pnInp = document.getElementById('inputCorePart');
+  const descInp = document.getElementById('inputCoreDesc');
+  const qtyInp = document.getElementById('inputCoreQty');
+  const binInp = document.getElementById('inputCoreBin');
+  const remarkInp = document.getElementById('inputCoreRemark');
+  const photoEmptyEl = document.getElementById('photoEmptyState');
+  const submitBtn = document.getElementById('submitOldCoreBtn');
+
+  const sj = (selectedSkhqValue || (skhqInp ? skhqInp.value : '')).trim();
+  const dt = dtInp ? dtInp.value.trim() : '';
+  const unit = unitInp ? unitInp.value.trim().toUpperCase() : '';
+  const pn = pnInp ? pnInp.value.trim() : '';
+  const desc = descInp ? descInp.value.trim() : '';
+  const qty = parseInt(qtyInp ? qtyInp.value : '0', 10);
+  const bin = binInp ? binInp.value.trim().toUpperCase() : '';
+  const remark = remarkInp ? remarkInp.value.trim() : '';
+
+  // Validasi kelengkapan seluruh field wajib sebelum simpan
+  if (!sj) {
+    showToast('Origin SKHQ SPB wajib dipilih atau diisi!', 'warning');
+    if (skhqInp) skhqInp.focus();
+    return;
+  }
+  if (!dt) {
+    showToast('Receipt Date wajib diisi!', 'warning');
+    if (dtInp) dtInp.focus();
+    return;
+  }
+  if (!unit) {
+    showToast('Removed from Unit ID wajib diisi!', 'warning');
+    if (unitInp) unitInp.focus();
+    return;
+  }
+  if (!pn || !desc) {
+    showToast('Part Number & Component Description belum terisi! Pilih Origin SKHQ SPB terlebih dahulu.', 'warning');
+    if (skhqInp) skhqInp.focus();
+    return;
+  }
+  if (!qty || isNaN(qty) || qty < 1) {
+    showToast('Quantity (Qty) minimal 1!', 'warning');
+    if (qtyInp) qtyInp.focus();
+    return;
+  }
   if (currentMaxCoreQuota !== null && qty > currentMaxCoreQuota) {
     showToast(`Rejected: Quantity (${qty} PC) exceeds SKHQ supply limit (Max: ${currentMaxCoreQuota} PC)!`, 'warning');
-    const qInp = document.getElementById('inputCoreQty');
-    if (qInp) {
-      qInp.value = currentMaxCoreQuota;
-      qInp.focus();
+    if (qtyInp) {
+      qtyInp.value = currentMaxCoreQuota;
+      qtyInp.focus();
     }
+    return;
+  }
+  if (!bin) {
+    showToast('Pallet / Storage Bin Location wajib diisi!', 'warning');
+    if (binInp) binInp.focus();
+    return;
+  }
+  if (!currentPhotoBase64) {
+    showToast('Foto fisik Old Core wajib dilampirkan (Live Camera / From Gallery)!', 'warning');
+    if (photoEmptyEl) {
+      photoEmptyEl.classList.add('ring-2', 'ring-rose-500', 'rounded-xl');
+      setTimeout(() => photoEmptyEl.classList.remove('ring-2', 'ring-rose-500', 'rounded-xl'), 2500);
+    }
+    return;
+  }
+  if (!remark) {
+    showToast('Damage Condition / Remarks wajib diisi!', 'warning');
+    if (remarkInp) remarkInp.focus();
     return;
   }
 
@@ -1234,67 +1289,82 @@ async function saveNewOldCore(e) {
     qty: qty,
     binLoc: bin,
     condition: remark,
-    hasPhoto: !!currentPhotoBase64,
+    hasPhoto: true,
     photoBase64: currentPhotoBase64,
     status: 'PENDING',
     sjSiteNumber: '',
     dateSent: ''
   };
 
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<i class="fa-solid fa-spinner animate-spin mr-1"></i> SAVING...';
+  }
   showToast('Saving Old Core to Central Database...', 'info');
 
-  let savedOffline = false;
-  if (!navigator.onLine) {
-    await saveOldCoreDraftOffline(currentSite, record);
-    savedOffline = true;
-  } else {
-    try {
-      const res = await fetch(API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          action: 'SAVE_OLD_CORE',
-          sessionToken: getSessionToken(),
-          site: currentSite,
-          record: record
-        })
-      });
-      const resJson = await res.json();
-      if (resJson.status === 'SUCCESS') {
-        if (resJson.data && resJson.data.photoUrl) {
-          record.photoUrl = resJson.data.photoUrl;
-        }
-      } else {
-        handleAuthErrorIfNeeded(resJson.message);
-        throw new Error(resJson.message || 'Server error');
-      }
-    } catch (err) {
-      console.warn('Offline fallback triggered:', err);
+  try {
+    let savedOffline = false;
+    if (!navigator.onLine) {
       await saveOldCoreDraftOffline(currentSite, record);
       savedOffline = true;
+    } else {
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'SAVE_OLD_CORE',
+            sessionToken: getSessionToken(),
+            site: currentSite,
+            record: record
+          })
+        });
+        const resJson = await res.json();
+        if (resJson.status === 'SUCCESS') {
+          if (resJson.data && resJson.data.photoUrl) {
+            record.photoUrl = resJson.data.photoUrl;
+          }
+          if (typeof clearSiteSessionCache === 'function') {
+            clearSiteSessionCache(currentSite);
+          }
+        } else {
+          handleAuthErrorIfNeeded(resJson.message);
+          throw new Error(resJson.message || 'Server error');
+        }
+      } catch (err) {
+        console.warn('Offline fallback triggered:', err);
+        await saveOldCoreDraftOffline(currentSite, record);
+        savedOffline = true;
+      }
+    }
+
+    if (savedOffline) {
+      record.photoUrl = record.photoBase64 || '';
+      record.condition = `[OFFLINE DRAFT] ${record.condition}`;
+      await renderOfflineOldCoreBanner();
+      showToast('Sinyal terputus: Old Core disimpan ke Draft Offline & akan otomatis terkirim saat online.', 'warning');
+    } else {
+      showToast(`Old Core ${pn} successfully registered at Site ${currentSite}!`, 'success');
+    }
+
+    oldCoreRegisterData.unshift(record);
+    calculateSkhqPendingList();
+    closeInputOldCoreModal();
+    document.getElementById('formOldCore').reset();
+    removeCapturedPhoto();
+    document.getElementById('inputCoreDate').value = typeof getLocalYmdDate === 'function' ? getLocalYmdDate() : new Date().toISOString().split('T')[0];
+
+    currentMaxCoreQuota = null;
+    const qHint = document.getElementById('coreQtyMaxHint');
+    if (qHint) qHint.textContent = '';
+
+    renderOldCoreTable();
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<i class="fa-solid fa-floppy-disk mr-1"></i> SAVE RECEIPT';
     }
   }
-
-  if (savedOffline) {
-    record.photoUrl = record.photoBase64 || '';
-    record.condition = `[OFFLINE DRAFT] ${record.condition}`;
-    await renderOfflineOldCoreBanner();
-    showToast('Sinyal terputus: Old Core disimpan ke Draft Offline & akan otomatis terkirim saat online.', 'warning');
-  }
-
-  oldCoreRegisterData.unshift(record);
-  calculateSkhqPendingList();
-  closeInputOldCoreModal();
-  document.getElementById('formOldCore').reset();
-  removeCapturedPhoto();
-  document.getElementById('inputCoreDate').value = new Date().toISOString().split('T')[0];
-
-  currentMaxCoreQuota = null;
-  const qHint = document.getElementById('coreQtyMaxHint');
-  if (qHint) qHint.textContent = '';
-
-  renderOldCoreTable();
-  showToast(`Old Core ${pn} successfully registered at Site ${currentSite}!`, 'success');
 }
 
 /**
