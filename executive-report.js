@@ -1829,25 +1829,31 @@ function renderExecutiveReportPreview(data) {
       </tr>
     `).join('');
 
-  // Bab V: Laporan Pengiriman Old Core ke SKHQ (HANYA STATUS SENT — Tanpa Foto Berat)
+  // Bab V: Laporan Pengiriman Old Core ke SKHQ (HANYA STATUS SENT — Thumbnail Ringan sz=w160)
   const totalDispatchedCoreQty = data.dispatchedOldCores.reduce((s, c) => s + (parseFloat(c.qty) || 1), 0);
   const oldCoreSentHtml = data.dispatchedOldCores.length === 0
     ? `<tr><td colspan="9" class="py-3 text-center text-slate-500 italic border border-slate-800">Tidak ada pengiriman Old Core berstatus SENT pada rentang tanggal ini.</td></tr>`
-    : data.dispatchedOldCores.map((c, idx) => `
+    : data.dispatchedOldCores.map((c, idx) => {
+      const rawSafeUrl = typeof safeImageUrl === 'function' ? safeImageUrl(c.photoUrl) : String(c.photoUrl || '');
+      const thumbUrl = rawSafeUrl ? rawSafeUrl.replace(/([?&])sz=w\d+/i, '$1sz=w160') : '';
+      return `
       <tr class="border-b border-slate-400 text-[10px]">
         <td class="py-1 px-1 border border-slate-800 text-center font-mono">${idx + 1}</td>
         <td class="py-1 px-1.5 border border-slate-800 font-mono whitespace-nowrap">${formatDateIndo(c.dateSent || c.date)}</td>
-        <td class="py-1 px-1.5 border border-slate-800 font-mono font-black text-blue-950 break-words">${c.sjSiteNumber || '-'}</td>
-        <td class="py-1 px-1.5 border border-slate-800 font-mono font-bold text-orange-950 bg-orange-50/40 break-words">${c.sjSkhq || '-'}</td>
-        <td class="py-1 px-1.5 border border-slate-800 font-mono font-bold break-words">${c.cleanPn || c.partNumber}</td>
-        <td class="py-1 px-1.5 border border-slate-800 font-semibold break-words">${c.partDescription}</td>
-        <td class="py-1 px-1 border border-slate-800 text-center font-mono font-bold">${c.unitId}</td>
+        <td class="py-1 px-1.5 border border-slate-800 font-mono font-black text-blue-950 break-words">${escapeHtml(c.sjSiteNumber || '-')}</td>
+        <td class="py-1 px-1.5 border border-slate-800 font-mono font-bold text-orange-950 bg-orange-50/40 break-words">${escapeHtml(c.sjSkhq || '-')}</td>
+        <td class="py-1 px-1.5 border border-slate-800 font-mono font-bold break-words">${escapeHtml(c.cleanPn || c.partNumber)}</td>
+        <td class="py-1 px-1.5 border border-slate-800 font-semibold break-words">${escapeHtml(c.partDescription)}</td>
+        <td class="py-1 px-1 border border-slate-800 text-center font-mono font-bold">${escapeHtml(c.unitId)}</td>
         <td class="py-1 px-1 border border-slate-800 text-center font-mono font-black whitespace-nowrap">${c.qty || 1} PC</td>
-        <td class="py-1 px-1 border border-slate-800 text-center font-bold text-[9px] ${c.photoUrl ? 'text-emerald-800 bg-emerald-50/60' : 'text-slate-400'}">
-          ${c.photoUrl ? '&#10003; Photo Attached' : '-'}
+        <td class="py-1 px-1 border border-slate-800 text-center font-bold text-[9px] ${thumbUrl ? 'bg-emerald-50/40' : 'text-slate-400'}">
+          ${thumbUrl
+            ? `<img src="${escapeHtml(thumbUrl)}" alt="Old Core" loading="lazy" style="width:36px;height:36px;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;display:block;margin:0 auto;" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='inline';"><span style="display:none;color:#065f46;font-size:8px;">&#10003; Photo</span>`
+            : '-'}
         </td>
       </tr>
-    `).join('');
+    `;
+    }).join('');
 
   // Opsional Lampiran Daily Ledger jika dicentang pada mode Recap/Weekly
   const optionalDailyLedgerHtml = includeDailyLedger ? `
@@ -2528,11 +2534,32 @@ function printExecutiveReportA4Landscape() {
       ${element.innerHTML}
       <script>
         window.onload = function() {
-          setTimeout(function() {
-            window.focus();
-            window.print();
-            window.close();
-          }, 250);
+          var imgs = Array.prototype.slice.call(document.images || []);
+          var triggered = false;
+          function triggerPrint() {
+            if (triggered) return;
+            triggered = true;
+            setTimeout(function() {
+              window.focus();
+              window.print();
+              window.close();
+            }, 250);
+          }
+          var pending = imgs.filter(function(img) { return !img.complete; });
+          if (pending.length === 0) {
+            triggerPrint();
+            return;
+          }
+          var left = pending.length;
+          function onDone() {
+            left -= 1;
+            if (left <= 0) triggerPrint();
+          }
+          pending.forEach(function(img) {
+            img.addEventListener('load', onDone);
+            img.addEventListener('error', onDone);
+          });
+          setTimeout(triggerPrint, 2500);
         };
       <\/script>
     </body>
