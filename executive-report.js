@@ -1304,6 +1304,11 @@ function renderUnitSiteBadge(siteCode, enabled) {
   return `<span style="display:inline-block;margin-left:4px;padding:1px 4px;border-radius:3px;font-size:8px;font-weight:900;background-color:#dbeafe;color:#1e3a8a;border:1px solid #93c5fd;vertical-align:middle;">${escapeHtml(sc)}</span>`;
 }
 
+function formatQtyNumber(val) {
+  const num = Math.round((Number(val) || 0) * 100) / 100;
+  return num.toLocaleString('id-ID', { maximumFractionDigits: 2 });
+}
+
 function renderExecutiveReportPreview(data) {
   const container = document.getElementById('execPaperPreviewContainer');
   if (!container) return;
@@ -1375,8 +1380,12 @@ function renderExecutiveReportPreview(data) {
       acc.inValue += it.inValue;
       acc.outValue += it.outValue;
       acc.endValue += it.endValue;
+      acc.begQty += (Number(it.begQty) || 0);
+      acc.inQty += (Number(it.inQty) || 0);
+      acc.outQty += (Number(it.outQty) || 0);
+      acc.endQty += (Number(it.endQty) || 0);
       return acc;
-    }, { begValue: 0, inValue: 0, outValue: 0, endValue: 0 });
+    }, { begValue: 0, inValue: 0, outValue: 0, endValue: 0, begQty: 0, inQty: 0, outQty: 0, endQty: 0 });
 
     const detailRowsHtml = targetItems.length === 0
       ? `<tr><td colspan="11" class="py-4 text-center text-slate-500 italic border border-slate-800">Tidak ada item pada filter & periode yang dipilih.</td></tr>`
@@ -1490,9 +1499,20 @@ function renderExecutiveReportPreview(data) {
           <tbody>${detailRowsHtml}</tbody>
           <tfoot>
             <tr class="bg-slate-900 text-white font-mono font-black text-[10px]">
-              <td colspan="6" class="py-2 px-2 border border-slate-800 text-right uppercase">GRAND TOTAL VALUASI LAMPIRAN A (${targetItems.length} SKU)</td>
-              <td colspan="4" class="py-2 px-1.5 border border-slate-800 text-right text-slate-300">IN: ${formatRupiah(auditTotals.inValue)} | OUT: ${formatRupiah(auditTotals.outValue)}</td>
+              <td colspan="6" class="py-2 px-2 border border-slate-800 text-right uppercase">GRAND TOTAL LAMPIRAN A (${targetItems.length} SKU &bull; MIXED UOM)</td>
+              <td class="py-2 px-1.5 border border-slate-800 text-right whitespace-nowrap">${formatQtyNumber(auditTotals.begQty)}</td>
+              <td class="py-2 px-1.5 border border-slate-800 text-right text-emerald-300 whitespace-nowrap">+${formatQtyNumber(auditTotals.inQty)}</td>
+              <td class="py-2 px-1.5 border border-slate-800 text-right text-rose-300 whitespace-nowrap">-${formatQtyNumber(auditTotals.outQty)}</td>
+              <td class="py-2 px-1.5 border border-slate-800 text-right whitespace-nowrap">${formatQtyNumber(auditTotals.endQty)}</td>
               <td class="py-2 px-1.5 border border-slate-800 text-right text-amber-300 whitespace-nowrap">${formatRupiah(auditTotals.endValue)}</td>
+            </tr>
+            <tr class="bg-slate-100 text-slate-900 font-mono font-bold text-[9.5px]">
+              <td colspan="11" class="py-1.5 px-2 border border-slate-800 text-right">
+                RINGKASAN NILAI PERIODE: Beginning <span class="text-slate-950 font-black">${formatRupiah(auditTotals.begValue)}</span> &bull;
+                Incoming <span class="text-emerald-800 font-black">+${formatRupiah(auditTotals.inValue)}</span> &bull;
+                Outgoing <span class="text-rose-800 font-black">-${formatRupiah(auditTotals.outValue)}</span> &bull;
+                Ending <span class="text-amber-900 font-black">${formatRupiah(auditTotals.endValue)}</span>
+              </td>
             </tr>
           </tfoot>
         </table>
@@ -1520,10 +1540,22 @@ function renderExecutiveReportPreview(data) {
         <td class="py-1.5 px-1.5 border border-slate-800 text-center font-mono font-bold">${idx + 1}</td>
         <td class="py-1.5 px-2 border border-slate-800 font-black text-slate-950">${row.group}</td>
         <td class="py-1.5 px-1.5 border border-slate-800 text-center font-mono">${row.itemCount}</td>
-        <td class="py-1.5 px-2 border border-slate-800 text-right font-mono whitespace-nowrap">${formatRupiah(row.begValue)}</td>
-        <td class="py-1.5 px-2 border border-slate-800 text-right font-mono text-emerald-900 font-bold whitespace-nowrap">${formatRupiah(row.inValue)}</td>
-        <td class="py-1.5 px-2 border border-slate-800 text-right font-mono text-rose-900 font-bold whitespace-nowrap">${formatRupiah(row.outValue)}</td>
-        <td class="py-1.5 px-2 border border-slate-800 text-right font-mono font-black bg-amber-50/70 whitespace-nowrap">${formatRupiah(row.endValue)}</td>
+        <td class="py-1.5 px-2 border border-slate-800 text-right font-mono whitespace-nowrap">
+          <div>${formatRupiah(row.begValue)}</div>
+          <div class="text-[8.5px] text-slate-500 font-normal">Qty: ${formatQtyNumber(row.begQty)}</div>
+        </td>
+        <td class="py-1.5 px-2 border border-slate-800 text-right font-mono text-emerald-900 font-bold whitespace-nowrap">
+          <div>${formatRupiah(row.inValue)}</div>
+          <div class="text-[8.5px] text-emerald-700 font-normal">Qty: +${formatQtyNumber(row.inQty)}</div>
+        </td>
+        <td class="py-1.5 px-2 border border-slate-800 text-right font-mono text-rose-900 font-bold whitespace-nowrap">
+          <div>${formatRupiah(row.outValue)}</div>
+          <div class="text-[8.5px] text-rose-700 font-normal">Qty: -${formatQtyNumber(row.outQty)}</div>
+        </td>
+        <td class="py-1.5 px-2 border border-slate-800 text-right font-mono font-black bg-amber-50/70 whitespace-nowrap">
+          <div>${formatRupiah(row.endValue)}</div>
+          <div class="text-[8.5px] text-slate-600 font-normal">Qty: ${formatQtyNumber(row.endQty)}</div>
+        </td>
         <td class="py-1.5 px-1.5 border border-slate-800 text-center font-mono font-bold">${sharePct}%</td>
       </tr>
     `;
@@ -1918,23 +1950,27 @@ function renderExecutiveReportPreview(data) {
         </div>
       </div>
 
-      <!-- KARTU KPI EKSEKUTIF (4 PILAR VALUASI RUPIAH) -->
+      <!-- KARTU KPI EKSEKUTIF (4 PILAR VALUASI RUPIAH & TOTAL QTY) -->
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4 avoid-break">
         <div class="border-2 border-slate-800 rounded-xl p-2.5 bg-slate-50">
           <div class="text-[9.5px] font-black uppercase text-slate-600">BEGINNING BALANCE</div>
           <div class="text-sm sm:text-base font-mono font-black text-slate-950 mt-0.5 whitespace-nowrap">${formatRupiah(data.totals.begValue)}</div>
+          <div class="text-[9.5px] font-mono font-bold text-slate-600 mt-0.5">Opening Qty: ${formatQtyNumber(data.totals.begQty)} <span class="font-sans font-normal text-[8.5px]">(Mixed UOM)</span></div>
         </div>
         <div class="border-2 border-emerald-800 rounded-xl p-2.5 bg-emerald-50/70">
           <div class="text-[9.5px] font-black uppercase text-emerald-900">TOTAL INCOMING (+)</div>
           <div class="text-sm sm:text-base font-mono font-black text-emerald-950 mt-0.5 whitespace-nowrap">${formatRupiah(data.totals.inValue)}</div>
+          <div class="text-[9.5px] font-mono font-bold text-emerald-800 mt-0.5">Qty Masuk: +${formatQtyNumber(data.totals.inQty)} <span class="font-sans font-normal text-[8.5px]">(Mixed UOM)</span></div>
         </div>
         <div class="border-2 border-rose-800 rounded-xl p-2.5 bg-rose-50/70">
           <div class="text-[9.5px] font-black uppercase text-rose-900">TOTAL OUTGOING (-)</div>
           <div class="text-sm sm:text-base font-mono font-black text-rose-950 mt-0.5 whitespace-nowrap">${formatRupiah(data.totals.outValue)}</div>
+          <div class="text-[9.5px] font-mono font-bold text-rose-800 mt-0.5">Qty Keluar: -${formatQtyNumber(data.totals.outQty)} <span class="font-sans font-normal text-[8.5px]">(Mixed UOM)</span></div>
         </div>
         <div class="border-2 border-amber-600 rounded-xl p-2.5 bg-amber-100/80">
           <div class="text-[9.5px] font-black uppercase text-amber-950">ENDING STOCK BALANCE</div>
           <div class="text-sm sm:text-base font-mono font-black text-slate-950 mt-0.5 whitespace-nowrap">${formatRupiah(data.totals.endValue)}</div>
+          <div class="text-[9.5px] font-mono font-bold text-amber-900 mt-0.5">Balance Qty: ${formatQtyNumber(data.totals.endQty)} <span class="font-sans font-normal text-[8.5px]">(Mixed UOM)</span></div>
         </div>
       </div>
 
@@ -1979,10 +2015,22 @@ function renderExecutiveReportPreview(data) {
             <tr class="bg-slate-900 text-white font-mono font-black text-[10.5px]">
               <td colspan="2" class="py-2 px-2 border border-slate-800 text-right uppercase">TOTAL INVENTORY VALUATION (${data.site})</td>
               <td class="py-2 px-1.5 border border-slate-800 text-center">${data.totals.itemCount}</td>
-              <td class="py-2 px-2 border border-slate-800 text-right whitespace-nowrap">${formatRupiah(data.totals.begValue)}</td>
-              <td class="py-2 px-2 border border-slate-800 text-right text-emerald-300 whitespace-nowrap">${formatRupiah(data.totals.inValue)}</td>
-              <td class="py-2 px-2 border border-slate-800 text-right text-rose-300 whitespace-nowrap">${formatRupiah(data.totals.outValue)}</td>
-              <td class="py-2 px-2 border border-slate-800 text-right text-amber-300 whitespace-nowrap">${formatRupiah(data.totals.endValue)}</td>
+              <td class="py-2 px-2 border border-slate-800 text-right whitespace-nowrap">
+                <div>${formatRupiah(data.totals.begValue)}</div>
+                <div class="text-[8.5px] text-slate-300 font-normal">Qty: ${formatQtyNumber(data.totals.begQty)}</div>
+              </td>
+              <td class="py-2 px-2 border border-slate-800 text-right text-emerald-300 whitespace-nowrap">
+                <div>${formatRupiah(data.totals.inValue)}</div>
+                <div class="text-[8.5px] text-emerald-200 font-normal">Qty: +${formatQtyNumber(data.totals.inQty)}</div>
+              </td>
+              <td class="py-2 px-2 border border-slate-800 text-right text-rose-300 whitespace-nowrap">
+                <div>${formatRupiah(data.totals.outValue)}</div>
+                <div class="text-[8.5px] text-rose-200 font-normal">Qty: -${formatQtyNumber(data.totals.outQty)}</div>
+              </td>
+              <td class="py-2 px-2 border border-slate-800 text-right text-amber-300 whitespace-nowrap">
+                <div>${formatRupiah(data.totals.endValue)}</div>
+                <div class="text-[8.5px] text-amber-200 font-normal">Qty: ${formatQtyNumber(data.totals.endQty)}</div>
+              </td>
               <td class="py-2 px-1.5 border border-slate-800 text-center">100%</td>
             </tr>
           </tfoot>
